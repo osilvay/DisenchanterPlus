@@ -17,29 +17,13 @@ local TradeSkillInfo
 local popupsHooked = false
 local wandProfessionView
 
-local function ConcealWandProfession()
-  local view = wandProfessionView
-  local frame = ProfessionsFrame
-  if not view or view.frame or not frame or not frame:IsShown()
-      or not DP_TradeSkillCheck:IsOwnEnchantingOpen() then return end
-
-  view.frame = frame
-  view.alpha = frame:GetAlpha()
-  view.scale = frame:GetScale()
-  -- Keep the frame shown so WoW keeps the profession open. Reduce its mouse hit area.
-  frame:SetAlpha(0)
-  frame:SetScale(0.01)
-end
-
 local function RestoreWandProfession(closeSession)
   local view = wandProfessionView
   wandProfessionView = nil
-  if not view or not view.frame then return end
+  if not view or not view.closeOnExit then return end
 
-  local frame = view.frame
-  frame:SetScale(view.scale)
-  frame:SetAlpha(view.alpha)
-  if closeSession and view.closeOnExit and frame:IsShown() and DP_TradeSkillCheck:IsOwnEnchantingOpen() then
+  local frame = ProfessionsFrame
+  if closeSession and frame and frame:IsShown() and DP_TradeSkillCheck:IsOwnEnchantingOpen() then
     HideUIPanel(frame)
   end
 end
@@ -312,7 +296,6 @@ function DP_EnchantProcess:RequestEnchantWindow()
         and (not ProfessionsFrame or nativeWindowWasShown)
     if not IsCraftingWindowOpen and DP_TradeSkillCheck:OpenEnchantingProfession() then
       -- TRADE_SKILL_SHOW opens the addon window once the profession is ready.
-      ConcealWandProfession()
       return true
     end
   elseif GetCraftDisplaySkillLine then
@@ -335,7 +318,6 @@ function DP_EnchantProcess:OpenEnchantWindow()
     if wandProfessionView then self:SetCraftingWindowOpen(false) end
     return
   end
-  ConcealWandProfession()
   if not DP_EnchantWindow:IsWindowOpened() then
     DP_EnchantWindow:OpenWindow()
   end

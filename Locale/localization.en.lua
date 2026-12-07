@@ -103,6 +103,7 @@ L["Purge all database entries."]                                                
 L["Are you sure you want to purge entire database?"]                               = true
 L["Maintenance"]                                                                   = true
 L["Stats"]                                                                         = true
+L["Toggle minimap icon visibility"] = true
 L["Available commands"]                                                            = true
 L["Auto disenchant"]                                                               = true
 L["Items left"]                                                                    = true
@@ -184,13 +185,12 @@ L["Trivial"]                                                                    
 L["Enchant"]                                                                       = true
 L["Common"]                                                                        = true
 L["Item enchanter"]                                                                = true
-L["Enchants list"] = true
-L["Has Skill up"] = true
 L["Have Materials"] = true
 L["Items in bags"]                                                                 = true
 L["Items on me"] = true
 L["Select"]                                                                        = true
 L["You can start to enchant."]                                                     = true
+L["Enchanting..."]                                                                 = true
 L["You don't have any materials for that enchantment."]                            = true
 L["There are no items for this enchantment."]                                      = true
 L["Select an enchantment from the left list."]                                     = true
@@ -259,7 +259,7 @@ L["The Enchant list tab shows your recipes and the Items in bags tab shows the i
 L["Select a recipe and an item, then press Enchant to apply it."]                  = "Select a recipe and an item, then press Enchant to apply it."
 L["You can also use the keybind configured in the Keybindings tab."]               = "You can also use the keybind configured in the Keybindings tab."
 L["Optimal, Medium, Easy and Trivial filter the recipes by difficulty."]           = "Optimal, Medium, Easy and Trivial filter the recipes by difficulty."
-L["Use the Enchants list menu to filter recipes by skill gain or available materials."] = true
+L["Use the Have Materials checkbox to show only enchants you have materials for."] = true
 L["Use Refresh enchants after learning new recipes."]                              = "Use Refresh enchants after learning new recipes."
 L["Replacing an existing enchant is confirmed automatically."]                     = "Replacing an existing enchant is confirmed automatically."
 L["Enchanting vellums are supported too."]                                         = "Enchanting vellums are supported too."

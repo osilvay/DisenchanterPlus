@@ -89,7 +89,6 @@ local lastItemCurrent            = nil
 local enchanting                 = false
 local hiddenByCombat             = false
 local showEquippedItems          = false
-local updatingNativeSlots        = false
 
 local function GetSelectedItem()
   local lines = EnchanterPlusBaseFrame.tabScrollContentFrame2.line
@@ -159,7 +158,6 @@ end
 local function RefreshItemSource()
   itemSelected = nil
   lastItemCurrent = nil
-  DP_TradeSkillCheck:ClearEnchantSlot()
   DP_EnchantWindow:DisableEnchantButton()
   DP_EnchantWindow:PopulateEnchantList()
   DP_EnchantWindow:PopulateItemList()
@@ -378,6 +376,7 @@ function DP_EnchantWindow:CreateEnchantWindow()
       -- No deshabilitar el boton aqui: el cliente puede ejecutar la accion segura en el
       -- evento de soltar el boton, y un boton deshabilitado no recibe ese evento (el clic
       -- se quedaba "sin hacer nada"). Se deshabilita un momento despues del clic.
+      EnchanterPlusBaseFrame.footText:SetText("|cffff00ff" .. DisenchanterPlus:DP_i18n("Enchanting...") .. "|r")
       C_Timer.After(0.2, function()
         DP_EnchantWindow:DisableEnchantButton()
       end)
@@ -436,83 +435,42 @@ function DP_EnchantWindow:CreateEnchantWindow()
   EnchanterPlusBaseFrame.tabScrollContentFrame1 = tabScrollContentFrame1
   tabScrollFrame1:Show()
 
-  local recipeFilters = {
-    { key = "filterSkillUp", label = DisenchanterPlus:DP_i18n("Has Skill up") },
-    { key = "filterWithoutMaterials", label = DisenchanterPlus:DP_i18n("Have Materials") },
-  }
-  local recipeLabel = DisenchanterPlus:DP_i18n("Enchants list")
-  local updateFilterResetButton
-  local function filtersAreDefault()
-    return not (DP_TradeSkillCheck:GetRecipeFilter("filterSkillUp") or DP_TradeSkillCheck:GetRecipeFilter("filterWithoutMaterials"))
+  local haveMaterialsCheck
+  local function syncHaveMaterialsCheck()
+    if haveMaterialsCheck then
+      haveMaterialsCheck:SetChecked(DP_TradeSkillCheck:GetRecipeFilter("filterWithoutMaterials") and true or false)
+    end
   end
   local function refreshRecipes(resetScroll)
     DP_EnchantWindow:DisableEnchantButton()
     DP_EnchantWindow:PopulateEnchantList()
     DP_EnchantWindow:PopulateItemList()
     DP_EnchantWindow:CheckReadyToEnchant()
-    updateFilterResetButton()
+    syncHaveMaterialsCheck()
     if resetScroll then tabScrollFrame1:SetVerticalScroll(0) end
   end
-  local function toggleRecipeFilter(key)
-    if InCombatLockdown() then return end
-    DP_TradeSkillCheck:SetRecipeFilter(key, not DP_TradeSkillCheck:GetRecipeFilter(key))
+  local function toggleHaveMaterials()
+    if InCombatLockdown() then
+      syncHaveMaterialsCheck()
+      return
+    end
+    DP_TradeSkillCheck:SetRecipeFilter("filterWithoutMaterials", not DP_TradeSkillCheck:GetRecipeFilter("filterWithoutMaterials"))
     refreshRecipes(true)
   end
-  local function clearRecipeFilters()
-    if InCombatLockdown() then return end
-    DP_TradeSkillCheck:SetRecipeFilter("filterSkillUp", false)
-    DP_TradeSkillCheck:SetRecipeFilter("filterWithoutMaterials", false)
-    refreshRecipes(true)
-  end
-  if WowStyle1FilterDropdownMixin then
-    local dropdown = CreateFrame("DropdownButton", nil, tab1Button, "WowStyle1FilterDropdownTemplate")
-    dropdown:SetPoint("CENTER", tab1Button, "CENTER", 0, 1)
-    dropdown:SetText(recipeLabel)
-    dropdown:SetIsDefaultCallback(filtersAreDefault)
-    dropdown:SetDefaultCallback(clearRecipeFilters)
-    updateFilterResetButton = function() dropdown:ValidateResetState() end
-    dropdown:SetupMenu(function(_, root)
-      for _, filter in ipairs(recipeFilters) do
-        root:CreateCheckbox(filter.label, function(key)
-          return DP_TradeSkillCheck:GetRecipeFilter(key)
-        end, toggleRecipeFilter, filter.key)
-      end
-    end)
-  else
-    local dropdownButton = CreateFrame("Button", nil, tab1Button, "UIPanelButtonTemplate")
-    dropdownButton:SetSize(144, 20)
-    dropdownButton:SetPoint("CENTER", tab1Button)
-    dropdownButton:SetText(recipeLabel)
-    local arrow = dropdownButton:CreateTexture(nil, "OVERLAY")
-    arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
-    arrow:SetSize(14, 14)
-    arrow:SetPoint("RIGHT", dropdownButton, -5, 0)
-    local menu = CreateFrame("Frame", "EnchantWindow_RecipeFilterMenu", dropdownButton, "UIDropDownMenuTemplate")
-    local reset = CreateFrame("Button", nil, dropdownButton, "UIPanelCloseButton")
-    reset:SetSize(18, 18)
-    reset:SetPoint("CENTER", dropdownButton, "TOPRIGHT", -3, 0)
-    updateFilterResetButton = function() reset:SetShown(not filtersAreDefault()) end
-    updateFilterResetButton()
-    reset:SetScript("OnClick", clearRecipeFilters)
-    UIDropDownMenu_Initialize(menu, function()
-      for _, filter in ipairs(recipeFilters) do
-        local info = UIDropDownMenu_CreateInfo()
-        info.text = filter.label
-        info.checked = DP_TradeSkillCheck:GetRecipeFilter(filter.key)
-        info.arg1 = filter.key
-        info.func = function(_, key) toggleRecipeFilter(key) end
-        UIDropDownMenu_AddButton(info)
-      end
-    end, "MENU")
-    dropdownButton:SetScript("OnClick", function(button)
-      ToggleDropDownMenu(1, nil, menu, button, 0, 0)
-    end)
-  end
+
+  haveMaterialsCheck = CreateFrame("CheckButton", nil, tab1Button, "UICheckButtonTemplate")
+  haveMaterialsCheck:SetSize(24, 24)
+  haveMaterialsCheck:SetPoint("LEFT", tab1Button, "LEFT", 80, 0)
+  local haveMaterialsLabel = haveMaterialsCheck:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  haveMaterialsLabel:SetPoint("LEFT", haveMaterialsCheck, "RIGHT", 2, 0)
+  haveMaterialsLabel:SetText(DisenchanterPlus:DP_i18n("Have Materials"))
+  haveMaterialsCheck:SetScript("OnClick", toggleHaveMaterials)
+  syncHaveMaterialsCheck()
   if DisenchanterPlus.IsForever then
     tab1Button:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
     tab1Button:RegisterEvent("PLAYER_REGEN_ENABLED")
     tab1Button:SetScript("OnEvent", function(button)
-      if not updatingNativeSlots and button:IsVisible() and not InCombatLockdown()
+      if button:IsVisible() and not InCombatLockdown()
           and DP_EnchantProcess:IsEnchantingProfessionOpen() then
         refreshRecipes()
       end
@@ -797,14 +755,12 @@ function DP_EnchantWindow:PopulateEnchantList()
   local existingLines = EnchanterPlusBaseFrame.tabScrollContentFrame1.line
   local selectedRecipe = enchantSelected and existingLines and existingLines[enchantSelected]
   local selectedRecipeID = selectedRecipe and selectedRecipe.index
-  local selectedItem = GetSelectedItem()
   enchantSelected = nil
   lastEnchantCurrent = nil
   local itemNum = 1
   local offsetV = 24
   local tradeSkillLines, nativeFiltersApplied = DP_EnchantProcess:GetTradeSkillLines()
   local filterWithoutMaterials = not nativeFiltersApplied and DP_TradeSkillCheck:GetRecipeFilter("filterWithoutMaterials")
-  local filterSkillUp = not nativeFiltersApplied and DP_TradeSkillCheck:GetRecipeFilter("filterSkillUp")
   EnchanterPlusBaseFrame.tabScrollContentFrame1.line = {}
 
   -- filter craft types
@@ -846,9 +802,7 @@ function DP_EnchantWindow:PopulateEnchantList()
     local filtarByExclusion = DP_CustomFunctions:TableHasValue(enchantExclusions, string.lower(lineInfo.CraftName))
     --DisenchanterPlus:Debug(string.format("%s = %s", lineInfo.CraftName, tostring(filtarByExclusion)))
     local filterByNumAvailable = not filterWithoutMaterials or (lineInfo.NumAvailable or 0) > 0
-    local matchesItem = nativeFiltersApplied or not selectedItem or MatchesEnchant(selectedItem.itemData,
-      DP_EnchantWindow:GetEquipLocationFromEnchant(lineInfo.CraftName))
-    local matchesSkillUp = not filterSkillUp or lineInfo.CanSkillUp
+    local isItemEnchant = DP_EnchantWindow:GetEquipLocationFromEnchant(lineInfo.CraftName) ~= nil
 
     if filterByCraftType then
       enchantsByCraftType = enchantsByCraftType + 1
@@ -857,7 +811,7 @@ function DP_EnchantWindow:PopulateEnchantList()
       end
     end
 
-    if filterByCraftType and not filtarByExclusion and filterByNumAvailable and matchesItem and matchesSkillUp then
+    if filterByCraftType and isItemEnchant and not filtarByExclusion and filterByNumAvailable then
       if enchantContainerLines[tostring(itemNum)] == nil then
         local enchantLineFrame = CreateFrame("Frame", "EnchantWindow_EnchantLine" .. itemNum, EnchanterPlusBaseFrame.tabScrollContentFrame1, BackdropTemplateMixin and "BackdropTemplate")
         enchantLineFrame.enchantCorrect = false
@@ -1049,7 +1003,9 @@ function DP_EnchantWindow:PopulateEnchantList()
     DP_EnchantWindow:PopulateItemList()
   end
 
-  if numLinesInEnchantContainer == 0 then
+  if enchanting then
+    EnchanterPlusBaseFrame.footText:SetText("|cffff00ff" .. DisenchanterPlus:DP_i18n("Enchanting...") .. "|r")
+  elseif numLinesInEnchantContainer == 0 then
     -- Distinguish an empty profession list from a list emptied by the active filters.
     if totalEnchants == 0 and not nativeFiltersApplied then
       EnchanterPlusBaseFrame.footText:SetText("|cffff0a30" .. DisenchanterPlus:DP_i18n("You need to open the enchanting tradeskill book and click refresh.") .. "|r")
@@ -1134,13 +1090,14 @@ function DP_EnchantWindow:PopulateItemList()
   local itemNum = 1
   local offsetV = 24
   local items = showEquippedItems and GetEquippedEnchantItems() or DP_BagsCheck:GetItemsInBags()
-  EnchanterPlusBaseFrame.tabScrollContentFrame2.line = {}
 
+  -- Hiding a line under the mouse fires its OnLeave, which reads the line table, so reset it after hiding
   if numLinesInItemContainer > 0 then
     for i = 1, numLinesInItemContainer, 1 do
       itemContainerLines[tostring(i)]:Hide()
     end
   end
+  EnchanterPlusBaseFrame.tabScrollContentFrame2.line = {}
   local equipLocations
   if lastEnchantCurrent then
     equipLocations = DP_EnchantWindow:GetEquipLocationFromEnchant(lastEnchantCurrent.craftName)
@@ -1214,10 +1171,6 @@ function DP_EnchantWindow:PopulateItemList()
       acceptItemButton:SetScript("OnClick", function(current)
         if showEquippedItems and InCombatLockdown() then return end
         if itemSelected ~= current.lineID then
-          local item = EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID].itemData
-          local slots, indices = DP_TradeSkillCheck:GetEnchantSlotFilters(true)
-          local slot = FindNativeSlot(item.ItemEquipLoc, slots, item.ItemLink)
-          local weaponSlot = FindWeaponSlot(item, slots)
           if lastItemCurrent then
             lastItemCurrent.text:SetTextColor(1, 1, 1, 0.1)
             lastItemCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
@@ -1228,12 +1181,6 @@ function DP_EnchantWindow:PopulateItemList()
           EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(1, 1, 1, 0.6)
           itemSelected = current.lineID
           lastItemCurrent = current
-          updatingNativeSlots = true
-          local changed = DP_TradeSkillCheck:SelectEnchantSlots(slot and indices[slot], weaponSlot and indices[weaponSlot])
-          updatingNativeSlots = false
-          if changed then
-            DP_EnchantWindow:PopulateItemList()
-          end
         else
           current.text:SetTextColor(1, 1, 1, 0.1)
           current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
@@ -1241,9 +1188,6 @@ function DP_EnchantWindow:PopulateItemList()
           itemSelected = nil
           lastItemCurrent = nil
           DP_EnchantWindow:DisableEnchantButton()
-          if DP_TradeSkillCheck:ClearEnchantSlot() then
-            DP_EnchantWindow:PopulateItemList()
-          end
         end
         DP_EnchantWindow:PopulateEnchantList()
         DP_EnchantWindow:CheckReadyToEnchant()

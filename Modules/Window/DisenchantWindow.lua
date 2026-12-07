@@ -92,8 +92,10 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
   DisenchanterPlusBaseFrame:SetBackdropColor(0, 0, 0, 0)
   DisenchanterPlusBaseFrame:SetBackdropBorderColor(0.8, 0.8, 0.8, 1)
   DisenchanterPlusBaseFrame:SetScript("OnHide", function()
-    -- Sincronizar estado cuando se oculta la ventana
+    -- Sincronizar estado cuando se oculta la ventana (tambien con Escape, no solo con CloseWindow).
+    -- Si itemToDisenchant queda con un valor, ScanForItems no vuelve a abrir la ventana.
     windowOpened = false
+    itemToDisenchant = nil
     DP_DisenchantProcess:ResetItemState()
 
     -- Remover de UISpecialFrames cuando se oculta

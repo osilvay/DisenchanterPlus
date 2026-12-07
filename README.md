@@ -7,8 +7,10 @@ A powerful World of Warcraft addon for managing enchantment materials and automa
 - ** Expected Materials Display:** View what materials you'll get before disenchanting an item.
 - **⚙️ Auto-Disenchant:** Automatically disenchant items in your inventory based on quality and custom filters.
 - **🎨 Bulk Enchanting:** Apply enchantments to multiple items efficiently with a streamlined mass enchanting interface.
-- **💰 Auctionator Integration:** See last auction house prices in tooltips for enchanting materials.
+- **💰 Auction Price Tooltips:** Show auction prices for enchanting materials using Auctionator or auxForever. You can view price ranges, reagent costs, and the expected material value per disenchant.
 - **🎯 Advanced Filtering:** Filter disenchant items by quality (Uncommon, Rare, Epic) and custom exclusion lists.
+- **🧭 Recipe Filters:** Filter enchant recipes by material availability.
+- **🪄 Equipped Items:** Enchant eligible equipped items, switching between bag and equipped items.
 - **📊 Database Management:** Automatic tracking and archiving of disenchanting history.
 - **🔧 Extensive Configuration:** Fine-tune every aspect of the addon via the settings window.
 
@@ -35,8 +37,7 @@ The addon provides the following slash commands:
 ### Supported Versions
 
 - **Classic WoW Forever 1.60.1** (uses `DisenchanterPlus_Camelot.toc`, Interface `16001`)
-- **Classic TBC** (uses `DisenchanterPlus_TBC.toc`, Interface `20505` and `20506`)
-- **Classic WoW** (Season of Discovery, Classic Hardcore, Classic Anniversary)
+- **TBC Anniversary** (uses `DisenchanterPlus_TBC.toc`, Interface `20505` and `20506`)
 
 ### Requirements
 
@@ -56,13 +57,7 @@ Get the addon from one of these sources:
 
 Extract the downloaded file to your WoW AddOns folder:
 
-**For Classic WoW (Season of Discovery, Classic Hardcore):**
-
-```
-World of Warcraft/_classic_era_/Interface/AddOns/
-```
-
-**For Classic WoW Anniversary:**
+**For TBC Anniversary:**
 
 ```
 World of Warcraft/_anniversary_/Interface/AddOns/
@@ -96,10 +91,11 @@ The addon is modular with the following key components:
 
 - **EnchantWindow.lua** - Main enchanting UI
 - **DisenchantWindow.lua** - Item selection and disenchanting interface
-- **TradeskillCheck.lua** - Profession detection and validation
+- **Tooltip/EnchantingTooltip.lua** - Material yields and price info in tooltips
+- **Tradeskill/TradeskillCheck.lua** - Profession detection and validation
 - **Database.lua** - Material history and statistics
-- **EnchantProcess.lua** - Spell casting and enchanting logic
-- **DisenchantProcess.lua** - Item processing and automation
+- **Enchant/EnchantProcess.lua** - Spell casting and enchanting logic
+- **Disenchant/DisenchantProcess.lua** - Item processing and automation
 
 ## 🐛 Troubleshooting
 

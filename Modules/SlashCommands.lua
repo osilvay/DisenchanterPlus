@@ -34,7 +34,7 @@ function DP_SlashCommands.HandleCommands(input)
   else
     DisenchanterPlus:Print(format("|cffe1e1f1Disenchanter|r |cfff141bfPlus|r : %s", DisenchanterPlus:DP_i18n("Available commands")))
     DisenchanterPlus:Print(format("/dplus |cffc1c1c1config|r - %s", DisenchanterPlus:DP_i18n("Open settings window")))
-    DisenchanterPlus:Print(format("/dplus |cffc1c1c1minimap|r - %s", "Toggle minimap icon visibility"))
+    DisenchanterPlus:Print(format("/dplus |cffc1c1c1minimap|r - %s", DisenchanterPlus:DP_i18n("Toggle minimap icon visibility")))
   end
 end
 

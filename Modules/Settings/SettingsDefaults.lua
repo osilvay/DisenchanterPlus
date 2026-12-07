@@ -71,7 +71,6 @@ function DP_SettingsDefaults:Load()
         showItemQuality = true,
         enchantEnabled = true,
         filterWithoutMaterials = false,
-        filterSkillUp = false,
         pendingEnchantRecipeFilters = {},
         enchantItemQuality = {
           ["2"] = true,

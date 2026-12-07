@@ -36,14 +36,13 @@ function DP_TradeSkillCheck:OpenEnchantingProfession()
 end
 
 local recipeFilterAPI = {
-  filterSkillUp = { "GetOnlyShowSkillUpRecipes", "SetOnlyShowSkillUpRecipes" },
   filterWithoutMaterials = { "GetOnlyShowMakeableRecipes", "SetOnlyShowMakeableRecipes" },
 }
-local addonEnchantSlots
 
 local function GetNativeRecipeFilter(key)
   if not DisenchanterPlus.IsForever or not DP_TradeSkillCheck:IsOwnEnchantingOpen() then return end
   local api = recipeFilterAPI[key]
+  if not api then return end
   local getter, setter = C_TradeSkillUI[api[1]], C_TradeSkillUI[api[2]]
   if getter and setter then return getter, setter end
 end
@@ -90,65 +89,23 @@ function DP_TradeSkillCheck:ApplyPendingRecipeFilters()
 end
 
 ---Get the active native slot filter by its localized menu labels.
-function DP_TradeSkillCheck:GetEnchantSlotFilters(includeUnfiltered)
+function DP_TradeSkillCheck:GetEnchantSlotFilters()
   if not DisenchanterPlus.IsForever or not self:IsOwnEnchantingOpen() then return end
   if not (C_TradeSkillUI.GetAllFilterableInventorySlotsCount and C_TradeSkillUI.GetFilterableInventorySlotName
       and C_TradeSkillUI.IsInventorySlotFiltered) then return end
 
   local slots = {}
-  local indices = {}
   local anyFiltered = false
   for index = 1, C_TradeSkillUI.GetAllFilterableInventorySlotsCount() do
     local name = C_TradeSkillUI.GetFilterableInventorySlotName(index)
     local filtered = C_TradeSkillUI.IsInventorySlotFiltered(index)
-    if addonEnchantSlots and filtered ~= (not addonEnchantSlots[index]) then
-      addonEnchantSlots = nil
-    end
     if type(name) == "string" and name ~= "" then
       local key = string.lower(name)
-      if not indices[key] or not filtered then indices[key] = index end
       slots[key] = slots[key] or not filtered
       anyFiltered = anyFiltered or filtered
     end
   end
-  if anyFiltered or includeUnfiltered then return slots, indices end
-end
-
-local function MatchesEnchantSlots(selectedSlots)
-  for slot = 1, C_TradeSkillUI.GetAllFilterableInventorySlotsCount() do
-    if C_TradeSkillUI.IsInventorySlotFiltered(slot) ~= (not selectedSlots[slot]) then return false end
-  end
-  return true
-end
-
-function DP_TradeSkillCheck:SelectEnchantSlots(index, weaponIndex)
-  index = index or weaponIndex
-  if not index or InCombatLockdown() or not DisenchanterPlus.IsForever or not self:IsOwnEnchantingOpen()
-      or not C_TradeSkillUI.SetInventorySlotFilter then return false end
-
-  local selectedSlots = { [index] = true }
-  if weaponIndex then selectedSlots[weaponIndex] = true end
-  if MatchesEnchantSlots(selectedSlots) then return false end
-
-  C_TradeSkillUI.SetInventorySlotFilter(index, true, true)
-  if weaponIndex and weaponIndex ~= index then
-    C_TradeSkillUI.SetInventorySlotFilter(weaponIndex, true)
-  end
-  addonEnchantSlots = selectedSlots
-  UpdateNativeFilterButton()
-  return true
-end
-
-function DP_TradeSkillCheck:ClearEnchantSlot()
-  if not addonEnchantSlots or InCombatLockdown() or not DisenchanterPlus.IsForever or not self:IsOwnEnchantingOpen()
-      or not C_TradeSkillUI.ClearInventorySlotFilter then return false end
-
-  local selectedSlots = addonEnchantSlots
-  addonEnchantSlots = nil
-  if not MatchesEnchantSlots(selectedSlots) then return false end
-  C_TradeSkillUI.ClearInventorySlotFilter()
-  UpdateNativeFilterButton()
-  return true
+  if anyFiltered then return slots end
 end
 
 ---Get tradeSkill
@@ -257,10 +214,6 @@ local function GetCraftTypeFromRelativeDifficulty(relativeDifficulty)
     [difficultyEnum.Trivial] = "trivial",
   }
   return difficultyMap[relativeDifficulty] or "optimal"
-end
-
-local function CanCraftSkillUp(craftType)
-  return craftType == "optimal" or craftType == "medium" or craftType == "easy"
 end
 
 ---Get tradeskill lines for Forever / modern clients (C_TradeSkillUI)
@@ -383,7 +336,6 @@ function DP_TradeSkillCheck:GetTradeSkillLinesForClassic()
       CraftName = craftName,
       CraftDescription = craftDescription,
       CraftType = craftType,
-      CanSkillUp = CanCraftSkillUp(craftType),
       NumAvailable = numAvailable,
       Reagents = reagents
     }
