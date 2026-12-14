@@ -8,6 +8,8 @@ function DP_SettingsDefaults:Load()
         hide = false,
         minimapPos = 220,
       },
+      uiFontSize = 15,
+      uiOpacity = 0.8,
     },
     global = {
       data = {

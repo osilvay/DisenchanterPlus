@@ -30,6 +30,7 @@ Modules\Settings\SettingsDefaults.lua
 Modules\Settings\ConfigGroups.lua
 Modules\Settings\GeneralTab\GeneralTab.lua
 Modules\Settings\GeneralTab\Groups\GeneralGroup.lua
+Modules\Settings\GeneralTab\Groups\AppearanceGroup.lua
 Modules\Settings\AdvancedTab\AdvancedTab.lua
 Modules\Settings\AdvancedTab\Groups\AdvancedGroup.lua
 Modules\Settings\AdvancedTab\Groups\IntegrationGroup.lua
@@ -43,6 +44,8 @@ Modules\Settings\TooltipsTab\TooltipsTab.lua
 Modules\Settings\TooltipsTab\Groups\TooltipsGroup.lua
 Modules\Settings\EnchantTab\EnchantTab.lua
 Modules\Settings\EnchantTab\Groups\EnchantGroup.lua
+
+Modules\Custom\CustomUIStyle.lua
 
 Modules\Window\DisenchantWindow.lua
 Modules\Window\EnchantWindow.lua

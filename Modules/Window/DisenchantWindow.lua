@@ -34,28 +34,12 @@ local DP_EnchantProcess = DP_ModuleLoader:ImportModule("DP_EnchantProcess")
 ---@type DP_TradeSkillCheck
 local DP_TradeSkillCheck = DP_ModuleLoader:ImportModule("DP_TradeSkillCheck")
 
+---@type DP_CustomUIStyle
+local DP_CustomUIStyle = DP_ModuleLoader:ImportModule("DP_CustomUIStyle")
+
 local LibStub = LibStub
 --local AceGUI = LibStub("AceGUI-3.0")
 
-local DEFAULT_DIALOG_BACKDROP = {
-  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-  edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-  tile = true,
-  tileSize = 24,
-  edgeSize = 24,
-  insets = {
-    left = 4,
-    right = 4,
-    top = 4,
-    bottom = 4,
-  },
-}
-local CUSTOM_DIALOG_BACKDROP = {
-  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-  tile = true,
-  edgeSize = 1,
-  insets = { left = 4, right = 4, top = 4, bottom = 4 },
-}
 local emptySlot = "Interface/AddOns/DisenchanterPlus/Images/Inventory/INVTYPE_SLOT"
 local unknownSlot = "Interface/AddOns/DisenchanterPlus/Images/Inventory/Unknown"
 
@@ -67,10 +51,15 @@ local rareIconFill = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Qualities\\
 local epicIconFill = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Qualities\\epic_fill:16:16|t"
 
 local DisenchanterPlusBaseFrame
-local textFrameBgColorAlpha = 0.75
 local windowOpened = false
 local itemToDisenchant
 local ignoreWindowOpened = false
+
+-- Icon buttons in the header share the close button's size.
+local HEADER_BUTTON_SIZE = (DP_CustomUIStyle.Metrics and DP_CustomUIStyle.Metrics.closeButtonSize) or 26
+local HEADER_BUTTON_Y = -9
+local HEADER_ICON_SIZE = 22
+local ACTION_ICON_SIZE = 22
 
 ---Initilize
 function DP_DisenchantWindow:CreateAutoDisenchantWindow()
@@ -88,15 +77,19 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
   DisenchanterPlusBaseFrame:SetScript("OnMouseDown", DP_DisenchantWindow.OnDragStart)
   DisenchanterPlusBaseFrame:SetScript("OnMouseUp", DP_DisenchantWindow.OnDragStop)
 
-  DisenchanterPlusBaseFrame:SetBackdrop(DEFAULT_DIALOG_BACKDROP)
-  DisenchanterPlusBaseFrame:SetBackdropColor(0, 0, 0, 0)
-  DisenchanterPlusBaseFrame:SetBackdropBorderColor(0.8, 0.8, 0.8, 1)
+  DP_CustomUIStyle:ApplyBox(DisenchanterPlusBaseFrame, "window")
   DisenchanterPlusBaseFrame:SetScript("OnHide", function()
     -- Sincronizar estado cuando se oculta la ventana (tambien con Escape, no solo con CloseWindow).
     -- Si itemToDisenchant queda con un valor, ScanForItems no vuelve a abrir la ventana.
     windowOpened = false
     itemToDisenchant = nil
     DP_DisenchantProcess:ResetItemState()
+
+    -- Escape oculta esta ventana sin pasar por CloseWindow: cerrar tambien la lista de ignorados (fuera de combate).
+    if not (InCombatLockdown() or UnitAffectingCombat("player")) and DP_IgnoredWindow:IsWindowOpened() then
+      ignoreWindowOpened = true
+      DP_IgnoredWindow:CloseWindow()
+    end
 
     -- Remover de UISpecialFrames cuando se oculta
     for i, frameName in ipairs(UISpecialFrames) do
@@ -107,58 +100,66 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
     end
   end)
 
-  local titleBar = CreateFrame("Frame", "EnchantWindow_BaseFrameTitleBackground", DisenchanterPlusBaseFrame)
-  titleBar:SetPoint("TOPLEFT", DisenchanterPlusBaseFrame, "TOPLEFT", 0, 0)
-  titleBar:SetSize(424, 36)
-  titleBar:SetMovable(false)
-  titleBar:SetFrameStrata("HIGH")
-  titleBar:SetFrameLevel(1)
-  DisenchanterPlusBaseFrame.titleBar = titleBar
-
-  local titleBackground = DisenchanterPlusBaseFrame:CreateTexture(nil, "BORDER")
-  titleBackground:SetDrawLayer("BACKGROUND", 2)
-  titleBackground:SetHeight(36)
-  titleBackground:SetPoint("TOPLEFT", DisenchanterPlusBaseFrame, 4, -4)
-  titleBackground:SetPoint("BOTTOMRIGHT", DisenchanterPlusBaseFrame, -4, 154)
-  titleBackground:SetColorTexture(DisenchanterPlus:GetAddonColorDarkRGB():GetRGB())
-  titleBackground:SetAlpha(0.8)
-  DisenchanterPlusBaseFrame.titleBackground = titleBackground
-
-  local windowBackground = DisenchanterPlusBaseFrame:CreateTexture(nil, "BACKGROUND")
-  windowBackground:SetDrawLayer("BACKGROUND", 1)
-  windowBackground:SetPoint("TOPLEFT", DisenchanterPlusBaseFrame, 4, -4)
-  windowBackground:SetPoint("BOTTOMRIGHT", DisenchanterPlusBaseFrame, -4, 4)
-  windowBackground:SetColorTexture(DisenchanterPlus:GetAddonWindowBackgroundColorRGB():GetRGB())
-  windowBackground:SetAlpha(0.8)
-  DisenchanterPlusBaseFrame.windowBackground = windowBackground
-
-  -- texts
-  local titleText = DisenchanterPlusBaseFrame:CreateFontString(nil, nil, "GameFontNormalLarge")
-  titleText:SetTextColor(0.8, 0.8, 0.8)
-  titleText:SetPoint("TOPLEFT", DisenchanterPlusBaseFrame, 20, -10)
-  titleText:SetText(DisenchanterPlus:DP_i18n("Auto disenchant"))
-  DisenchanterPlusBaseFrame.titleText = titleText
+  local header = DP_CustomUIStyle:CreateHeader(
+    DisenchanterPlusBaseFrame,
+    DisenchanterPlus:DP_i18n("Auto disenchant"),
+    "Interface\\Icons\\INV_Enchant_Disenchant",
+    function()
+      DP_DisenchantProcess:CloseDisenchantProcess()
+    end,
+    {
+      closeIcon = "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_a",
+      closeIconHover = "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close",
+      closeIconSize = HEADER_ICON_SIZE,
+      closeSound = function()
+        DP_CustomSounds:PlayCustomSound("WindowClose")
+      end,
+    }
+  )
+  header.CloseButton:HookScript("OnEnter", function(current)
+    GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
+    GameTooltip:SetText(DisenchanterPlus:DP_i18n("Close window until next iteration."), 1, 0.82, 0, 1, true)
+  end)
+  header.CloseButton:HookScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  DisenchanterPlusBaseFrame.header = header
+  DisenchanterPlusBaseFrame.titleText = header.Title
 
   local itemLeftText = DisenchanterPlusBaseFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  itemLeftText:SetTextColor(0.6, 0.6, 0.6)
+  itemLeftText:SetTextColor(0.65, 0.72, 0.82)
   itemLeftText:SetPoint("BOTTOMLEFT", DisenchanterPlusBaseFrame, 20, 50)
   itemLeftText:SetText(string.format("%s : |cffffcc00%d|r", DisenchanterPlus:DP_i18n("Items left"), 0))
+  DP_CustomUIStyle:ApplyFont(itemLeftText, -1)
+  DP_CustomUIStyle:RegisterFontTarget(itemLeftText, function()
+    DP_CustomUIStyle:ApplyFont(itemLeftText, -1)
+  end)
   DisenchanterPlusBaseFrame.itemLeftText = itemLeftText
 
   local footText = DisenchanterPlusBaseFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  footText:SetTextColor(1, 1, 1)
-  footText:SetPoint("TOPLEFT", DisenchanterPlusBaseFrame, 20, -103)
+  footText:SetTextColor(0.92, 0.94, 0.98)
+  footText:SetPoint("TOPLEFT", DisenchanterPlusBaseFrame, 20, -108)
   footText:SetText("")
+  DP_CustomUIStyle:ApplyFont(footText, -1)
+  DP_CustomUIStyle:RegisterFontTarget(footText, function()
+    DP_CustomUIStyle:ApplyFont(footText, -1)
+  end)
   DisenchanterPlusBaseFrame.footText = footText
 
   -- qualities
-  DP_DisenchantWindow:DrawQualityButton("DienchantWindow_UncommonButton", "uncommon", DisenchanterPlus:DP_i18n("Uncommon"), "2", -138, -12)
-  DP_DisenchantWindow:DrawQualityButton("DienchantWindow_RareButton", "rare", DisenchanterPlus:DP_i18n("Rare"), "3", -170, -12)
-  DP_DisenchantWindow:DrawQualityButton("DienchantWindow_EpicButton", "epic", DisenchanterPlus:DP_i18n("Epic"), "4", -202, -12)
+  DP_DisenchantWindow:DrawQualityButton("DienchantWindow_UncommonButton", "uncommon", DisenchanterPlus:DP_i18n("Uncommon"), "2", -138, HEADER_BUTTON_Y)
+  DP_DisenchantWindow:DrawQualityButton("DienchantWindow_RareButton", "rare", DisenchanterPlus:DP_i18n("Rare"), "3", -170, HEADER_BUTTON_Y)
+  DP_DisenchantWindow:DrawQualityButton("DienchantWindow_EpicButton", "epic", DisenchanterPlus:DP_i18n("Epic"), "4", -202, HEADER_BUTTON_Y)
 
   -- item ******************************************************************************************
+  local itemBackdrop = CreateFrame("Frame", nil, DisenchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
+  itemBackdrop:SetSize(50, 50)
+  itemBackdrop:SetPoint("TOPLEFT", DisenchanterPlusBaseFrame, "TOPLEFT", 19, -55)
+  itemBackdrop:SetFrameLevel(0)
+  DP_CustomUIStyle:ApplyBox(itemBackdrop, "card")
+
   local itemButton = CreateFrame("Button", "AutoDisenchant_ItemFrame", DisenchanterPlusBaseFrame)
-  itemButton:SetPoint("TOPLEFT", DisenchanterPlusBaseFrame, "TOPLEFT", 20, -50)
+  itemButton:SetPoint("TOPLEFT", DisenchanterPlusBaseFrame, "TOPLEFT", 20, -56)
   itemButton:SetNormalTexture(unknownSlot)
   itemButton:SetText(string.format("|T%s:%s:%s|t", unknownSlot, "48", "48"))
   itemButton:SetHeight(48)
@@ -181,112 +182,61 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
   DisenchanterPlusBaseFrame.item = itemButton
 
   local itemText = itemButton:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  itemText:SetTextColor(1, 1, 1)
+  itemText:SetTextColor(0.92, 0.94, 0.98)
   itemText:SetPoint("LEFT", itemButton, 56, 0)
   itemText:SetJustifyH("LEFT")
   itemText:SetJustifyV("MIDDLE")
   itemText:SetSize(330, 48)
   itemText:SetText("")
+  DP_CustomUIStyle:ApplyFont(itemText, 0)
+  DP_CustomUIStyle:RegisterFontTarget(itemText, function()
+    DP_CustomUIStyle:ApplyFont(itemText, 0)
+  end)
   itemButton.text = itemText
 
-  -- close button ******************************************************************************************
-  local closeButton = CreateFrame("Button", "AutoDisenchant_CloseButton", DisenchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
-  closeButton:SetSize(32, 22)
-  closeButton:SetPoint("TOPRIGHT", DisenchanterPlusBaseFrame, -10, -12)
-  closeButton:SetFrameLevel(2)
-  closeButton:SetScript("OnEnter", function(current)
-    GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
-    GameTooltip:SetText(DisenchanterPlus:DP_i18n("Close window until next iteration."), 1, 0.82, 0, 1, true)
-    closeButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close:16:16|t ")
-    closeButton:SetAlpha(0.8)
-  end)
-  closeButton:SetScript("OnLeave", function(current)
-    GameTooltip:Hide()
-    closeButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_a:16:16|t ")
-    closeButton:SetAlpha(0.6)
-  end)
-  closeButton:SetScript("OnClick", function(current)
-    DP_CustomSounds:PlayCustomSound("WindowClose")
-    --DP_DisenchantWindow:CloseWindow()
-    DP_DisenchantProcess:CloseDisenchantProcess()
-    --DP_MinimapIcon:UpdateIcon(DP_CustomMedias:GetMediaFile("disenchanterplus_paused"))
-  end)
-  closeButton:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    tile = true,
-    edgeSize = 2,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  closeButton:SetBackdropColor(0.0, 0.0, 0.0, 0.0)
-  closeButton:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  closeButton:SetAlpha(0.6)
-
-  local closeText = closeButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  closeText:SetPoint("CENTER", closeButton, 2, 0)
-  closeText:SetJustifyH("CENTER")
-  closeText:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_a:16:16|t ")
-  closeButton.text = closeText
-
-  DisenchanterPlusBaseFrame.closeButton = closeButton
-  closeButton:Show()
-
   -- settings button ******************************************************************************************
-  local settingsButton = CreateFrame("Button", "AutoDisenchant_SettingsButton", DisenchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
-  settingsButton:SetSize(32, 22)
-  settingsButton:SetPoint("TOPRIGHT", DisenchanterPlusBaseFrame, -42, -12)
+  local settingsButton = DP_CustomUIStyle:CreateButton(
+    DisenchanterPlusBaseFrame, HEADER_BUTTON_SIZE, HEADER_BUTTON_SIZE, "", "ghost",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\settings_a",
+    "AutoDisenchant_SettingsButton", HEADER_ICON_SIZE
+  )
+  settingsButton:SetPoint("TOPRIGHT", DisenchanterPlusBaseFrame, -42, HEADER_BUTTON_Y)
   settingsButton:SetFrameLevel(2)
-  settingsButton:SetScript("OnEnter", function(current)
+  settingsButton:HookScript("OnEnter", function(current)
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Opens settings window."), 1, 0.82, 0, 1, true)
-    settingsButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\settings:16:16|t ")
-    settingsButton:SetAlpha(0.8)
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\settings")
   end)
-  settingsButton:SetScript("OnLeave", function(current)
+  settingsButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
-    settingsButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\settings_a:16:16|t ")
-    settingsButton:SetAlpha(0.6)
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\settings_a")
   end)
-  settingsButton:SetScript("OnClick", function(current)
+  settingsButton:SetScript("OnClick", function()
     DP_CustomSounds:PlayCustomSound("WindowClose")
     DP_SlashCommands:OpenSettingsWindow()
     DP_DisenchantWindow:CloseWindow()
   end)
   DisenchanterPlusBaseFrame.settingsButton = settingsButton
-
-  local settingsText = settingsButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  settingsText:SetPoint("CENTER", settingsButton, 2, 0)
-  settingsText:SetJustifyH("CENTER")
-  settingsText:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\settings_a:16:16|t ")
-  settingsButton:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    tile = true,
-    edgeSize = 2,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  settingsButton:SetBackdropColor(0.0, 0.0, 0.0, 0.0)
-  settingsButton:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  settingsButton:SetAlpha(0.6)
-  settingsButton.text = settingsText
-
   settingsButton:Hide()
 
   -- pause button ******************************************************************************************
-  local pauseButton = CreateFrame("Button", "AutoDisenchant_PauseButton", DisenchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
-  pauseButton:SetSize(32, 22)
-  pauseButton:SetPoint("TOPRIGHT", DisenchanterPlusBaseFrame, -74, -12)
+  local pauseButton = DP_CustomUIStyle:CreateButton(
+    DisenchanterPlusBaseFrame, HEADER_BUTTON_SIZE, HEADER_BUTTON_SIZE, "", "ghost",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\pause_a",
+    "AutoDisenchant_PauseButton", HEADER_ICON_SIZE
+  )
+  pauseButton:SetPoint("TOPRIGHT", DisenchanterPlusBaseFrame, -74, HEADER_BUTTON_Y)
   pauseButton:SetFrameLevel(2)
-  pauseButton:SetScript("OnEnter", function(current)
+  pauseButton:HookScript("OnEnter", function(current)
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Pause the disenchantment process."), 1, 0.82, 0, 1, true)
-    pauseButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\pause:16:16|t ")
-    pauseButton:SetAlpha(0.8)
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\pause")
   end)
-  pauseButton:SetScript("OnLeave", function(current)
+  pauseButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
-    pauseButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\pause_a:16:16|t ")
-    pauseButton:SetAlpha(0.6)
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\pause_a")
   end)
-  pauseButton:SetScript("OnClick", function(current)
+  pauseButton:SetScript("OnClick", function()
     DP_CustomSounds:PlayCustomSound("ChatScrollButton")
     if InCombatLockdown() or UnitAffectingCombat("player") then return end
     DP_DisenchantWindow:CloseWindow()
@@ -296,41 +246,26 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
     DP_MinimapIcon:UpdateIcon(DP_CustomMedias:GetMediaFile("disenchanterplus_paused"))
   end)
   DisenchanterPlusBaseFrame.pauseButton = pauseButton
-
-  local pauseText = pauseButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  pauseText:SetPoint("CENTER", pauseButton, 2, 0)
-  pauseText:SetJustifyH("CENTER")
-  pauseText:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\pause_a:16:16|t ")
-  pauseButton:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    tile = true,
-    edgeSize = 2,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  pauseButton:SetBackdropColor(0.0, 0.0, 0.0, 0.0)
-  pauseButton:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  pauseButton:SetAlpha(0.6)
-  pauseButton.text = pauseText
-
   pauseButton:Hide()
 
   -- play button ******************************************************************************************
-  local playButton = CreateFrame("Button", "AutoDisenchant_PlayButton", DisenchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
-  playButton:SetSize(32, 22)
-  playButton:SetPoint("TOPRIGHT", DisenchanterPlusBaseFrame, -74, -12)
+  local playButton = DP_CustomUIStyle:CreateButton(
+    DisenchanterPlusBaseFrame, HEADER_BUTTON_SIZE, HEADER_BUTTON_SIZE, "", "ghost",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\play_a",
+    "AutoDisenchant_PlayButton", HEADER_ICON_SIZE
+  )
+  playButton:SetPoint("TOPRIGHT", DisenchanterPlusBaseFrame, -74, HEADER_BUTTON_Y)
   playButton:SetFrameLevel(2)
-  playButton:SetScript("OnEnter", function(current)
+  playButton:HookScript("OnEnter", function(current)
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Starts the disenchantment process."), 1, 0.82, 0, 1, true)
-    playButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\play:16:16|t ")
-    playButton:SetAlpha(0.8)
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\play")
   end)
-  playButton:SetScript("OnLeave", function(current)
+  playButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
-    playButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\play_a:16:16|t ")
-    playButton:SetAlpha(0.6)
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\play_a")
   end)
-  playButton:SetScript("OnClick", function(current)
+  playButton:SetScript("OnClick", function()
     DP_CustomSounds:PlayCustomSound("ChatScrollButton")
     if InCombatLockdown() or UnitAffectingCombat("player") then return end
     DP_DisenchantWindow:CloseWindow()
@@ -341,121 +276,80 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
     DP_MinimapIcon:UpdateIcon(DP_CustomMedias:GetMediaFile("disenchanterplus_running"))
   end)
   DisenchanterPlusBaseFrame.playButton = playButton
-
-  local playText = playButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  playText:SetPoint("CENTER", playButton, 2, 0)
-  playText:SetJustifyH("CENTER")
-  playText:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\play_a:16:16|t ")
-  playButton:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    tile = true,
-    edgeSize = 2,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  playButton:SetBackdropColor(0.0, 0.0, 0.0, 0.0)
-  playButton:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  playButton:SetAlpha(0.6)
-  playButton.text = playText
-
   playButton:Hide()
 
   -- enchant button ******************************************************************************************
-  local enchantButton = CreateFrame("Button", "AutoDisenchant_EnchantButton", DisenchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
-  enchantButton:SetSize(32, 22)
-  enchantButton:SetPoint("TOPRIGHT", DisenchanterPlusBaseFrame, -106, -12)
+  local enchantButton = DP_CustomUIStyle:CreateButton(
+    DisenchanterPlusBaseFrame, HEADER_BUTTON_SIZE, HEADER_BUTTON_SIZE, "", "ghost",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\wand_a",
+    "AutoDisenchant_EnchantButton", HEADER_ICON_SIZE
+  )
+  enchantButton:SetPoint("TOPRIGHT", DisenchanterPlusBaseFrame, -106, HEADER_BUTTON_Y)
   enchantButton:SetFrameLevel(2)
-  enchantButton:SetScript("OnEnter", function(current)
+  enchantButton:HookScript("OnEnter", function(current)
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Open enchant window."), 1, 0.82, 0, 1, true)
-    enchantButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\wand:16:16|t ")
-    enchantButton:SetAlpha(0.8)
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\wand")
   end)
-  enchantButton:SetScript("OnLeave", function(current)
+  enchantButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
-    enchantButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\wand_a:16:16|t ")
-    enchantButton:SetAlpha(0.6)
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\wand_a")
   end)
-  enchantButton:SetScript("OnClick", function(current)
+  enchantButton:SetScript("OnClick", function()
     if DP_EnchantProcess:RequestEnchantWindow() then
       DP_CustomSounds:PlayCustomSound("WindowOpen")
       DP_DisenchantWindow:CloseWindow()
     end
   end)
   DisenchanterPlusBaseFrame.enchantButton = enchantButton
-
-  local enchantText = enchantButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  enchantText:SetPoint("CENTER", enchantButton, 2, 0)
-  enchantText:SetJustifyH("CENTER")
-  enchantText:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\wand_a:16:16|t ")
-  enchantButton:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    tile = true,
-    edgeSize = 2,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  enchantButton:SetBackdropColor(0.0, 0.0, 0.0, 0.0)
-  enchantButton:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  enchantButton:SetAlpha(0.6)
-  enchantButton.text = enchantText
-
   enchantButton:Show()
 
   -- no button ******************************************************************************************
-  local noButton = CreateFrame("Button", "AutoDisenchant_NoButton", DisenchanterPlusBaseFrame, BackdropTemplateMixin and "UIPanelButtonTemplate")
-  noButton:SetEnabled(false)
-  noButton:SetSize(95, 26)
+  local noButton = DP_CustomUIStyle:CreateButton(
+    DisenchanterPlusBaseFrame, 95, 26, DisenchanterPlus:DP_i18n("Cancel"), "default",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close_a",
+    "AutoDisenchant_NoButton", ACTION_ICON_SIZE
+  )
   noButton:SetPoint("BOTTOMRIGHT", DisenchanterPlusBaseFrame, -130, 20)
+  noButton:SetIconColor(1.00, 0.55, 0.15)
   noButton:SetFrameLevel(2)
-  noButton:SetScript("OnEnter", function(current)
+  noButton:SetEnabled(false)
+  noButton:HookScript("OnEnter", function(current)
     local keybind = ""
     if DisenchanterPlus.db.char.general.cancelDisenchant ~= nil then
       keybind = " |cffeeeeff" .. DisenchanterPlus.db.char.general.cancelDisenchant .. "|r"
     end
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Do not disenchant this item during this game session.") .. keybind, 1, 0.82, 0, 1, true)
-    noButton.text:SetTextColor(1, 1, 1)
-    noButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close:14:14|t " .. DisenchanterPlus:DP_i18n("Cancel"))
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close")
   end)
-  noButton:SetScript("OnLeave", function(current)
+  noButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
-    noButton.text:SetTextColor(0.6, 0.6, 0.6)
-    noButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close_a:14:14|t " .. DisenchanterPlus:DP_i18n("Cancel"))
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close_a")
   end)
-  noButton:SetScript("OnClick", function(current)
+  noButton:SetScript("OnClick", function()
     DP_CustomSounds:PlayCustomSound("WindowClose")
     if itemToDisenchant ~= nil then
       DP_DisenchantProcess:AddSessionIgnoredItem(itemToDisenchant)
     end
   end)
   DisenchanterPlusBaseFrame.noButton = noButton
-
-  local noText = noButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local noString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close_a:14:14|t " .. DisenchanterPlus:DP_i18n("Cancel")
-  noText:SetPoint("CENTER", noButton, "CENTER")
-  noText:SetText(noString)
-  noText:SetTextColor(0.6, 0.6, 0.6)
-  noButton.text = noText
-
   noButton:Hide()
 
   -- yes button ******************************************************************************************
+  local yesBackdrop = CreateFrame("Frame", "AutoDisenchant_YesBackdrop", DisenchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
+  yesBackdrop:SetSize(100, 26)
+  yesBackdrop:SetPoint("BOTTOMRIGHT", DisenchanterPlusBaseFrame, -20, 20)
+  yesBackdrop:SetFrameLevel(2)
+  DP_CustomUIStyle:ApplyBox(yesBackdrop, "primary")
+  yesBackdrop:Hide()
+
+  -- Secure frame stays untouched; a plain frame behind it draws the dark-gold skin.
   local yesButton = CreateFrame("Button", "AutoDisenchant_YesButton", DisenchanterPlusBaseFrame, "SecureActionButtonTemplate")
-  yesButton:SetEnabled(false)
   yesButton:SetSize(100, 26)
   yesButton:SetPoint("BOTTOMRIGHT", DisenchanterPlusBaseFrame, -20, 20)
-  yesButton:SetFrameLevel(2)
-
-  local yesDummyButton = CreateFrame("Button", "AutoDisenchant_YesDummyButton", DisenchanterPlusBaseFrame, "UIPanelButtonTemplate")
-  yesDummyButton:SetSize(90, 22)
-  yesDummyButton:SetPoint("BOTTOMRIGHT", DisenchanterPlusBaseFrame, -20, 20)
-  yesDummyButton:Hide()
-
-  local texture = yesButton:CreateTexture(nil, nil, "UIPanelButtonUpTexture")
-  yesButton:SetNormalTexture(texture)
-  yesButton:SetHighlightTexture(yesDummyButton:GetHighlightTexture())
-
-  local disabledTexture = yesDummyButton:CreateTexture(nil, nil, "UIPanelButtonDisabledTexture")
-  yesButton:SetDisabledTexture(disabledTexture)
+  yesButton:SetFrameLevel(3)
+  yesButton:SetEnabled(false)
 
   yesButton:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
   yesButton:SetAttribute("unit", "none")
@@ -464,6 +358,45 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
 
   DP_DisenchantWindow:UpdateKeybindings()
 
+  local yesText = yesButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local yesIcon = yesButton:CreateTexture(nil, "OVERLAY")
+  yesIcon:SetSize(ACTION_ICON_SIZE, ACTION_ICON_SIZE)
+  yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a")
+  yesIcon:SetVertexColor(0.35, 0.90, 0.35, 1)
+  yesText:SetText(DisenchanterPlus:DP_i18n("Proceed"))
+  local function layoutYesButton()
+    DP_CustomUIStyle:ApplyFont(yesText, 0)
+    local width = math.max(100, math.ceil(ACTION_ICON_SIZE + 4 + (yesText:GetStringWidth() or 0) + 24))
+    yesBackdrop:SetWidth(width)
+    yesButton:SetWidth(width)
+    DP_CustomUIStyle:LayoutIconLabel(yesButton, yesText, yesIcon, ACTION_ICON_SIZE, true, 0)
+  end
+  layoutYesButton()
+  DP_CustomUIStyle:RegisterFontTarget(yesText, layoutYesButton)
+  yesButton.text = yesText
+
+  local function updateYesButtonVisual(hovered)
+    if not yesButton:IsEnabled() then
+      yesBackdrop:SetBackdropColor(0.10, 0.11, 0.14, 0.85)
+      yesBackdrop:SetBackdropBorderColor(0.18, 0.20, 0.25, 0.85)
+      yesText:SetTextColor(0.42, 0.45, 0.50)
+    elseif hovered then
+      yesBackdrop:SetBackdropColor(0.33, 0.27, 0.12, 1)
+      yesBackdrop:SetBackdropBorderColor(0.98, 0.82, 0.28, 1)
+      yesText:SetTextColor(1, 0.92, 0.55)
+    else
+      yesBackdrop:SetBackdropColor(0.24, 0.20, 0.09, 1)
+      yesBackdrop:SetBackdropBorderColor(0.78, 0.63, 0.16, 1)
+      yesText:SetTextColor(1.00, 0.88, 0.35)
+    end
+  end
+
+  yesButton:SetScript("OnShow", function()
+    yesBackdrop:Show()
+  end)
+  yesButton:SetScript("OnHide", function()
+    yesBackdrop:Hide()
+  end)
   yesButton:SetScript("OnEnter", function(current)
     local keybind = ""
     if DisenchanterPlus.db.char.general.acceptDisenchant ~= nil then
@@ -471,90 +404,82 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
     end
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Proceed with the enchantment.") .. keybind, 1, 0.82, 0, 1, true)
-    yesButton.text:SetTextColor(1, 1, 1)
-    yesButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:14:14|t " .. DisenchanterPlus:DP_i18n("Proceed"))
+    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept")
+    updateYesButtonVisual(true)
   end)
-  yesButton:SetScript("OnLeave", function(current)
+  yesButton:SetScript("OnLeave", function()
     GameTooltip:Hide()
-    yesButton.text:SetTextColor(0.6, 0.6, 0.6)
-    yesButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:14:14|t " .. DisenchanterPlus:DP_i18n("Proceed"))
+    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a")
+    updateYesButtonVisual(false)
   end)
-  DisenchanterPlusBaseFrame.yesButton = yesButton
+  hooksecurefunc(yesButton, "Enable", function()
+    updateYesButtonVisual(false)
+  end)
+  hooksecurefunc(yesButton, "Disable", function()
+    updateYesButtonVisual(false)
+  end)
 
-  local yesText = yesButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local yesString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:14:14|t " .. DisenchanterPlus:DP_i18n("Proceed")
-  yesText:SetPoint("CENTER", yesButton, "CENTER")
-  yesText:SetText(yesString)
-  yesText:SetTextColor(0.6, 0.6, 0.6)
-  yesButton.text = yesText
+  updateYesButtonVisual(false)
+  yesButton.RefreshVisual = function()
+    updateYesButtonVisual(yesButton:IsMouseOver())
+  end
+  DisenchanterPlusBaseFrame.yesButton = yesButton
   yesButton:Hide()
 
   -- ignore button ******************************************************************************************
-  local ignoreButton = CreateFrame("Button", "AutoDisenchant_IgnoreButton", DisenchanterPlusBaseFrame, "UIPanelButtonTemplate")
-  ignoreButton:SetEnabled(false)
-  ignoreButton:SetSize(90, 26)
+  local ignoreButton = DP_CustomUIStyle:CreateButton(
+    DisenchanterPlusBaseFrame, 90, 26, DisenchanterPlus:DP_i18n("Ignore"), "default",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\cancel1_a",
+    "AutoDisenchant_IgnoreButton", ACTION_ICON_SIZE
+  )
   ignoreButton:SetPoint("BOTTOMLEFT", DisenchanterPlusBaseFrame, 20, 20)
+  ignoreButton:SetIconColor(1.00, 0.85, 0.20)
   ignoreButton:SetFrameLevel(2)
-  ignoreButton:SetScript("OnEnter", function(current)
+  ignoreButton:SetEnabled(false)
+  ignoreButton:HookScript("OnEnter", function(current)
     local keybind = ""
     if DisenchanterPlus.db.char.general.ignoreDisenchant ~= nil then
       keybind = " |cffeeeeff" .. DisenchanterPlus.db.char.general.ignoreDisenchant .. "|r"
     end
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Add this item to the permanent ignore list.") .. keybind, 1, 0.82, 0, 1, true)
-    ignoreButton.text:SetTextColor(1, 1, 1)
-    ignoreButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\cancel1:14:14|t " .. DisenchanterPlus:DP_i18n("Ignore"))
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\cancel1")
   end)
-  ignoreButton:SetScript("OnLeave", function(current)
+  ignoreButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
-    ignoreButton.text:SetTextColor(0.6, 0.6, 0.6)
-    ignoreButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\cancel1_a:14:14|t " .. DisenchanterPlus:DP_i18n("Ignore"))
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\cancel1_a")
   end)
-  ignoreButton:SetScript("OnClick", function(current)
+  ignoreButton:SetScript("OnClick", function()
     DP_CustomSounds:PlayCustomSound("WindowClose")
     if itemToDisenchant ~= nil then
       DP_DisenchantProcess:AddPermanentIgnoredItem(itemToDisenchant)
     end
   end)
   DisenchanterPlusBaseFrame.ignoreButton = ignoreButton
-
-  local ignoreText = ignoreButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local ignoreString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\cancel1_a:14:14|t " .. DisenchanterPlus:DP_i18n("Ignore")
-  ignoreText:SetPoint("CENTER", ignoreButton, "CENTER")
-  ignoreText:SetText(ignoreString)
-  ignoreText:SetTextColor(0.6, 0.6, 0.6)
-  ignoreButton.text = ignoreText
   ignoreButton:Hide()
 
   -- clear permanent button ******************************************************************************************
-  --local clearPermanentButton = CreateFrame("Button", "AutoDisenchant_ClearIgnoredButton", DisenchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
-  local clearPermanentButton = CreateFrame("Button", "AutoDisenchant_ClearIgnoredButton", DisenchanterPlusBaseFrame, BackdropTemplateMixin and "UIPanelButtonTemplate")
-  clearPermanentButton:SetSize(32, 26)
+  local clearPermanentButton = DP_CustomUIStyle:CreateButton(
+    DisenchanterPlusBaseFrame, 32, 26, "", "ghost",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\clean_list2_a",
+    "AutoDisenchant_ClearIgnoredButton", HEADER_ICON_SIZE
+  )
   clearPermanentButton:SetPoint("BOTTOMLEFT", DisenchanterPlusBaseFrame, 120, 20)
   clearPermanentButton:SetFrameLevel(2)
-  clearPermanentButton:SetScript("OnEnter", function(current)
+  clearPermanentButton:HookScript("OnEnter", function(current)
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Open ignored items list."), 1, 0.82, 0, 1, true)
-    clearPermanentButton.text:SetTextColor(1, 1, 1)
-    clearPermanentButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\clean_list2:16:16|t")
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\clean_list2")
   end)
-  clearPermanentButton:SetScript("OnLeave", function(current)
+  clearPermanentButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
-    clearPermanentButton.text:SetTextColor(0.6, 0.6, 0.6)
-    clearPermanentButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\clean_list2_a:16:16|t")
+    local icon = current._ignoreActive and "clean_list2" or "clean_list2_a"
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\" .. icon)
   end)
-  clearPermanentButton:SetScript("OnClick", function(current)
+  clearPermanentButton:SetScript("OnClick", function()
     DP_DisenchantWindow:OpenIgnoreWindow()
   end)
   DisenchanterPlusBaseFrame.clearPermanentButton = clearPermanentButton
-
-  local clearPermanentText = clearPermanentButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local clearPermanentString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\clean_list2_a:16:16|t"
-  clearPermanentText:SetPoint("CENTER", clearPermanentButton, "CENTER")
-  clearPermanentText:SetText(clearPermanentString)
-  clearPermanentText:SetTextColor(0.6, 0.6, 0.6)
-  clearPermanentButton.text = clearPermanentText
-
   clearPermanentButton:Hide()
 
   DisenchanterPlusBaseFrame:Hide()
@@ -585,7 +510,6 @@ function DP_DisenchantWindow:OpenWindow(bagItems, tradeskill)
   -- Permitir abrir si no está visible (en lugar de solo verificar windowOpened)
   if not DisenchanterPlusBaseFrame:IsVisible() then
     C_Timer.After(0.2, function()
-      DisenchanterPlusBaseFrame:SetBackdropColor(0, 0, 0, textFrameBgColorAlpha)
       DisenchanterPlusBaseFrame:Show()
       DisenchanterPlusBaseFrame.settingsButton:Show()
 
@@ -702,17 +626,16 @@ function DP_DisenchantWindow:PopulateItem(itemInfo, tradeskill)
     itemToDisenchant = itemInfo.ItemID
 
     if not canDisenchant then
-      local disabledTexture = DisenchanterPlusBaseFrame.yesButton:CreateTexture(nil, nil, "UIPanelButtonDisabledTexture")
-      DisenchanterPlusBaseFrame.yesButton:SetDisabledTexture(disabledTexture)
       DisenchanterPlusBaseFrame.yesButton:SetEnabled(false)
       local footText = "|cffff033d" .. DisenchanterPlus:DP_i18n("You don't have enough skill level.") .. "|r"
       DisenchanterPlusBaseFrame.footText:SetText(footText)
     else
-      local enabledTexture = DisenchanterPlusBaseFrame.yesButton:CreateTexture(nil, nil, "UIPanelButtonUpTexture")
-      DisenchanterPlusBaseFrame.yesButton:SetNormalTexture(enabledTexture)
       DisenchanterPlusBaseFrame.yesButton:SetEnabled(true)
       local footText = "|cff1cff00" .. DisenchanterPlus:DP_i18n("You have enough skill level.") .. "|r"
       DisenchanterPlusBaseFrame.footText:SetText(footText)
+    end
+    if DisenchanterPlusBaseFrame.yesButton.RefreshVisual then
+      DisenchanterPlusBaseFrame.yesButton.RefreshVisual()
     end
     DisenchanterPlusBaseFrame.noButton:SetEnabled(true)
     DisenchanterPlusBaseFrame.ignoreButton:SetEnabled(true)
@@ -742,9 +665,10 @@ function DP_DisenchantWindow:RemoveItemFromWindow()
   DisenchanterPlusBaseFrame.yesButton:SetAttribute("spell", nil)
   itemToDisenchant = nil
 
-  local disabledTexture = DisenchanterPlusBaseFrame.yesButton:CreateTexture(nil, nil, "UIPanelButtonDisabledTexture")
-  DisenchanterPlusBaseFrame.yesButton:SetDisabledTexture(disabledTexture)
   DisenchanterPlusBaseFrame.yesButton:SetEnabled(false)
+  if DisenchanterPlusBaseFrame.yesButton.RefreshVisual then
+    DisenchanterPlusBaseFrame.yesButton.RefreshVisual()
+  end
   DisenchanterPlusBaseFrame.noButton:SetEnabled(false)
   DisenchanterPlusBaseFrame.ignoreButton:SetEnabled(false)
 end
@@ -760,6 +684,9 @@ end
 function DP_DisenchantWindow:DisableButtons()
   if not DisenchanterPlusBaseFrame then return end
   DisenchanterPlusBaseFrame.yesButton:SetEnabled(false)
+  if DisenchanterPlusBaseFrame.yesButton.RefreshVisual then
+    DisenchanterPlusBaseFrame.yesButton.RefreshVisual()
+  end
   DisenchanterPlusBaseFrame.noButton:SetEnabled(false)
   DisenchanterPlusBaseFrame.ignoreButton:SetEnabled(false)
 end
@@ -767,6 +694,9 @@ end
 function DP_DisenchantWindow:EnableButtons()
   if not DisenchanterPlusBaseFrame then return end
   DisenchanterPlusBaseFrame.yesButton:SetEnabled(true)
+  if DisenchanterPlusBaseFrame.yesButton.RefreshVisual then
+    DisenchanterPlusBaseFrame.yesButton.RefreshVisual()
+  end
   DisenchanterPlusBaseFrame.noButton:SetEnabled(true)
   DisenchanterPlusBaseFrame.ignoreButton:SetEnabled(true)
 end
@@ -825,8 +755,10 @@ end
 
 ---Close ignore window
 function DP_DisenchantWindow:CloseIgnoreWindow()
-  local normalTexture = DisenchanterPlusBaseFrame.clearPermanentButton:CreateTexture(nil, nil, "UIPanelButtonUpTexture")
-  DisenchanterPlusBaseFrame.clearPermanentButton:SetNormalTexture(normalTexture)
+  local button = DisenchanterPlusBaseFrame.clearPermanentButton
+  if not button then return end
+  button._ignoreActive = false
+  button:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\clean_list2_a")
 end
 
 ---Open ignore window
@@ -834,10 +766,14 @@ function DP_DisenchantWindow:OpenIgnoreWindow()
   if DP_IgnoredWindow:IsWindowOpened() then
     DP_CustomSounds:PlayCustomSound("WindowClose")
     DP_IgnoredWindow:CloseWindow()
+    DP_DisenchantWindow:CloseIgnoreWindow()
   else
     DP_CustomSounds:PlayCustomSound("WindowOpen")
-    local highlightTexture = DisenchanterPlusBaseFrame.clearPermanentButton:CreateTexture(nil, nil, "UIPanelButtonHighlightTexture")
-    DisenchanterPlusBaseFrame.clearPermanentButton:SetNormalTexture(highlightTexture)
+    local button = DisenchanterPlusBaseFrame.clearPermanentButton
+    if button then
+      button._ignoreActive = true
+      button:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\clean_list2")
+    end
     DP_IgnoredWindow:OpenWindow()
   end
 end
@@ -854,49 +790,56 @@ function DP_DisenchantWindow:DrawQualityButton(name, icon, tooltipText, qualityI
     DisenchanterPlusBaseFrame.qualityButtons = {}
   end
 
-  local qualityButton = CreateFrame("Button", name, DisenchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
+  local qualityPaths = "Interface\\AddOns\\DisenchanterPlus\\Images\\Qualities\\"
+  local qualityButton = DP_CustomUIStyle:CreateButton(
+    DisenchanterPlusBaseFrame, HEADER_BUTTON_SIZE, HEADER_BUTTON_SIZE, "", "ghost",
+    qualityPaths .. icon, name, 16
+  )
   qualityButton.qualityIndex = qualityIndex
-  qualityButton:SetSize(32, 22)
   qualityButton:SetPoint("TOPRIGHT", DisenchanterPlusBaseFrame, x, y)
   qualityButton:SetFrameLevel(2)
+
+  local function refreshQualityVisual(hovered)
+    local enabled = DP_DisenchantWindow:CheckQualityButtonStatus(qualityIndex)
+    local iconPath = qualityPaths .. icon
+    if enabled then
+      iconPath = qualityPaths .. icon .. "_fill"
+      qualityButton:SetBackdropColor(0.24, 0.20, 0.09, 1)
+      qualityButton:SetBackdropBorderColor(0.78, 0.63, 0.16, 1)
+      qualityButton.text:SetTextColor(1.00, 0.88, 0.35)
+    else
+      qualityButton:SetBackdropColor(0.08, 0.09, 0.11, 0.9)
+      qualityButton:SetBackdropBorderColor(0.28, 0.30, 0.34, 1)
+      qualityButton.text:SetTextColor(0.55, 0.58, 0.62)
+    end
+    if hovered then
+      if enabled then
+        qualityButton:SetBackdropColor(0.33, 0.27, 0.12, 1)
+        qualityButton:SetBackdropBorderColor(0.98, 0.82, 0.28, 1)
+      else
+        qualityButton:SetBackdropBorderColor(0.55, 0.58, 0.62, 1)
+      end
+    end
+    qualityButton:SetAlpha(1)
+    qualityButton:SetIcon(iconPath)
+  end
+  qualityButton.RefreshVisual = refreshQualityVisual
+
   qualityButton:SetScript("OnEnter", function(current)
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(tooltipText, 1, 0.82, 0, 1, true)
-    current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Qualities\\" .. icon .. "_fill:16:16|t ") --.. DisenchanterPlus:DP_i18n("Settings")
-    current:SetAlpha(0.8)
+    refreshQualityVisual(true)
   end)
   qualityButton:SetScript("OnLeave", function(current)
     GameTooltip:Hide()
-    local qualityString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Qualities\\" .. icon .. ":16:16|t "
-    if DP_DisenchantWindow:CheckQualityButtonStatus(current.qualityIndex) then
-      qualityString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Qualities\\" .. icon .. "_fill:16:16|t "
-    end
-    current.text:SetText(qualityString)
-    current:SetAlpha(0.6)
+    refreshQualityVisual(false)
   end)
-  qualityButton:SetScript("OnClick", function(current)
+  qualityButton:SetScript("OnClick", function()
     DP_DisenchantWindow:ClickQualityButton(qualityIndex, icon)
+    refreshQualityVisual(true)
   end)
-  qualityButton:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    tile = true,
-    edgeSize = 2,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  qualityButton:SetBackdropColor(0.0, 0.0, 0.0, 0.0)
-  qualityButton:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  qualityButton:SetAlpha(0.6)
 
-  local craftText = qualityButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local qualityString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Qualities\\" .. icon .. ":16:16|t "
-  if DP_DisenchantWindow:CheckQualityButtonStatus(qualityIndex) then
-    qualityString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Qualities\\" .. icon .. "_fill:16:16|t "
-  end
-
-  craftText:SetPoint("CENTER", qualityButton, 2, 0)
-  craftText:SetJustifyH("CENTER")
-  craftText:SetText(qualityString)
-  qualityButton.text = craftText
+  refreshQualityVisual(false)
 
   DisenchanterPlusBaseFrame.qualityButtons[qualityIndex] = qualityButton
   qualityButton:Show()
@@ -931,13 +874,7 @@ end
 ---@param icon string
 function DP_DisenchantWindow:RedrawQualityButton(qualityIndex, icon)
   local craftButton = DisenchanterPlusBaseFrame.qualityButtons[qualityIndex]
-  if craftButton then
-    local qualityString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Qualities\\" .. icon .. ":16:16|t "
-    if DP_DisenchantWindow:CheckQualityButtonStatus(qualityIndex) then
-      qualityString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Qualities\\" .. icon .. "_fill:16:16|t "
-    end
-    craftButton.text:SetText(qualityString)
-    C_Timer.After(0.1, function()
-    end)
+  if craftButton and craftButton.RefreshVisual then
+    craftButton.RefreshVisual(false)
   end
 end

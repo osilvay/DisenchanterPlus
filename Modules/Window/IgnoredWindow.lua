@@ -4,8 +4,8 @@ local DP_IgnoredWindow = DP_ModuleLoader:CreateModule("DP_IgnoredWindow")
 ---@type DP_CustomFunctions
 local DP_CustomFunctions = DP_ModuleLoader:ImportModule("DP_CustomFunctions")
 
----@type DP_CustomFrames
-local DP_CustomFrames = DP_ModuleLoader:ImportModule("DP_CustomFrames")
+---@type DP_CustomUIStyle
+local DP_CustomUIStyle = DP_ModuleLoader:ImportModule("DP_CustomUIStyle")
 
 ---@type DP_CustomSounds
 local DP_CustomSounds = DP_ModuleLoader:ImportModule("DP_CustomSounds")
@@ -19,30 +19,18 @@ local DP_DisenchantWindow = DP_ModuleLoader:ImportModule("DP_DisenchantWindow")
 local LibStub = LibStub
 local AceGUI = LibStub("AceGUI-3.0")
 
-local DEFAULT_DIALOG_BACKDROP = {
-  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-  edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-  tile = true,
-  tileSize = 24,
-  edgeSize = 24,
-  insets = {
-    left = 4,
-    right = 4,
-    top = 4,
-    bottom = 4,
-  },
-}
-local CUSTOM_DIALOG_BACKDROP = {
-  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-  tile = true,
-  edgeSize = 1,
-  insets = { left = 4, right = 4, top = 4, bottom = 4 },
-}
-
 local emptySlot = "Interface/AddOns/DisenchanterPlus/Images/Inventory/INVTYPE_SLOT"
+local DELETE_ICON = "Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\delete"
+local TAB_TEXT_ACTIVE = { 1.00, 0.85, 0.25 }
+local TAB_TEXT_INACTIVE = { 0.65, 0.72, 0.82 }
+local ROW_HEIGHT = 32
+local ROW_GAP = 2
+local ROW_BG_ODD = { 0.08, 0.10, 0.13, 0.9 }
+local ROW_BG_EVEN = { 0.10, 0.12, 0.16, 0.9 }
+local ROW_BORDER = { 0.20, 0.24, 0.32, 1 }
+local ROW_HOVER_BG = { 0.83, 0.68, 0.21, 0.22 }
 
 local IgnoredWindowBaseFrame
-local textFrameBgColorAlpha = 0.80
 local windowOpened = false
 local hiddenByCombat = false
 local linesInScrollContainer = {}
@@ -51,6 +39,39 @@ local ignoreListType = {
   Permanent = "permanent",
   Session = "session",
 }
+local activeListType = ignoreListType.Session
+
+local function setTabActive(tab, active)
+  tab.active = active
+  tab.underline:SetShown(active)
+  local color = active and TAB_TEXT_ACTIVE or TAB_TEXT_INACTIVE
+  tab.text:SetTextColor(color[1], color[2], color[3])
+end
+
+local function createTabUnderline(tab)
+  local underline = tab:CreateTexture(nil, "OVERLAY")
+  underline:SetColorTexture(0.79, 0.64, 0.15, 1)
+  underline:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 6, 0)
+  underline:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -6, 0)
+  underline:SetHeight(2)
+  tab.underline = underline
+  -- CreateButton resets the label colour on leave, so reapply the tab state.
+  tab:HookScript("OnLeave", function(self)
+    setTabActive(self, self.active)
+  end)
+end
+
+local function styleRow(row, index)
+  local bg = index % 2 == 0 and ROW_BG_EVEN or ROW_BG_ODD
+  row.dpBg = bg
+  row:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
+  row:SetBackdropBorderColor(ROW_BORDER[1], ROW_BORDER[2], ROW_BORDER[3], ROW_BORDER[4])
+end
+
+local function setRowHover(row, hovered)
+  local color = hovered and ROW_HOVER_BG or row.dpBg
+  row:SetBackdropColor(color[1], color[2], color[3], color[4])
+end
 
 ---Initilize
 function DP_IgnoredWindow:CreateIgnoredWindow()
@@ -72,107 +93,82 @@ function DP_IgnoredWindow:CreateIgnoredWindow()
   IgnoredWindowBaseFrame:SetScript("OnLeave", function()
   end)
 
-  IgnoredWindowBaseFrame:SetBackdrop(DEFAULT_DIALOG_BACKDROP)
-  IgnoredWindowBaseFrame:SetBackdropColor(0, 0, 0, 0)
-  IgnoredWindowBaseFrame:SetBackdropBorderColor(0.8, 0.8, 0.8, 1)
+  DP_CustomUIStyle:ApplyBox(IgnoredWindowBaseFrame, "window")
 
-  local windowBackground = IgnoredWindowBaseFrame:CreateTexture(nil, "BACKGROUND")
-  windowBackground:SetDrawLayer("BACKGROUND", 1)
-  windowBackground:SetPoint("TOPLEFT", IgnoredWindowBaseFrame, 4, -4)
-  windowBackground:SetPoint("BOTTOMRIGHT", IgnoredWindowBaseFrame, -4, 4)
-  windowBackground:SetColorTexture(DisenchanterPlus:GetAddonWindowBackgroundColorRGB():GetRGB())
-  windowBackground:SetAlpha(0.8)
-  IgnoredWindowBaseFrame.windowBackground = windowBackground
-
-  -- texts
-  local titleText = IgnoredWindowBaseFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  titleText:SetTextColor(0.8, 0.8, 0.8)
-  titleText:SetPoint("TOPLEFT", IgnoredWindowBaseFrame, 20, -10)
-  titleText:SetText(DisenchanterPlus:DP_i18n("Items ignored"))
-  IgnoredWindowBaseFrame.titleText = titleText
-
-  local footText = IgnoredWindowBaseFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  footText:SetTextColor(1, 1, 1)
-  footText:SetPoint("TOPLEFT", IgnoredWindowBaseFrame, 20, -45)
-  footText:SetText("")
-  IgnoredWindowBaseFrame.footText = footText
-
-  -- close button ******************************************************************************************
-  local closeButton = CreateFrame("Button", "Ignored_SettingsButton", IgnoredWindowBaseFrame, BackdropTemplateMixin and "UIPanelButtonTemplate")
-  closeButton:SetSize(32, 26)
-  closeButton:SetPoint("TOPRIGHT", IgnoredWindowBaseFrame, -10, -8)
-
-  closeButton:SetScript("OnEnter", function(current)
+  -- header ******************************************************************************************
+  local header = DP_CustomUIStyle:CreateHeader(
+    IgnoredWindowBaseFrame,
+    DisenchanterPlus:DP_i18n("Items ignored"),
+    nil,
+    function()
+      DP_IgnoredWindow:CloseWindow()
+    end,
+    {
+      closeIcon = "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_a",
+      closeIconHover = "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close",
+      closeSound = function()
+        DP_CustomSounds:PlayCustomSound("WindowClose")
+      end,
+    }
+  )
+  header.CloseButton:HookScript("OnEnter", function(current)
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Close window."), nil, nil, nil, nil, true)
-    closeButton.text:SetTextColor(1, 1, 1)
-    closeButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close:14:14|t ") --.. DisenchanterPlus:DP_i18n("Settings")
   end)
-  closeButton:SetScript("OnLeave", function(current)
+  header.CloseButton:HookScript("OnLeave", function()
     GameTooltip:Hide()
-    closeButton.text:SetTextColor(0.6, 0.6, 0.6)
-    closeButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close_a:14:14|t ") -- .. DisenchanterPlus:DP_i18n("Settings"))
   end)
-  closeButton:SetScript("OnClick", function(current)
-    DP_CustomSounds:PlayCustomSound("WindowClose")
-    DP_IgnoredWindow:CloseWindow()
-  end)
-
-  local closeText = closeButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local closeString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close_a:14:14|t " -- .. DisenchanterPlus:DP_i18n("Settings")
-  closeText:SetPoint("CENTER", closeButton, 2, 0)
-  closeText:SetJustifyH("CENTER")
-  closeText:SetText(closeString)
-  closeText:SetTextColor(0.6, 0.6, 0.6)
-  closeButton.text = closeText
-
-  IgnoredWindowBaseFrame.closeButton = closeButton
-  closeButton:Show()
+  IgnoredWindowBaseFrame.header = header
+  IgnoredWindowBaseFrame.titleText = header.Title
+  IgnoredWindowBaseFrame.closeButton = header.CloseButton
 
   -- tab1 ******************************************************************************************
-  local tab1Button = DP_CustomFrames:CreateTab(IgnoredWindowBaseFrame, "IgnoreWindow_Tab1", 1, DisenchanterPlus:DP_i18n("Session items"), true, (424 - 40) / 2, 24)
-  tab1Button:SetPoint("TOPLEFT", IgnoredWindowBaseFrame, "TOPLEFT", 20, -45);
+  local TAB_WIDTH = (424 - 40) / 2
+  local tab1Button = DP_CustomUIStyle:CreateButton(IgnoredWindowBaseFrame, TAB_WIDTH, 28, DisenchanterPlus:DP_i18n("Session items"), "ghost")
+  tab1Button:SetPoint("TOPLEFT", IgnoredWindowBaseFrame, "TOPLEFT", 20, -50)
+  createTabUnderline(tab1Button)
 
   IgnoredWindowBaseFrame.tab1Button = tab1Button
   tab1Button:Show()
 
   -- tab1 frame
   local tabScrollFrame = CreateFrame("ScrollFrame", "IgnoreWindow_TabScrollFrame1", IgnoredWindowBaseFrame, "UIPanelScrollFrameTemplate")
-  tabScrollFrame:SetPoint("TOPLEFT", IgnoredWindowBaseFrame, "TOPLEFT", 16, -70)
-  tabScrollFrame:SetPoint("BOTTOMRIGHT", IgnoredWindowBaseFrame, "BOTTOMRIGHT", -42, 10)
+  tabScrollFrame:SetPoint("TOPLEFT", IgnoredWindowBaseFrame, "TOPLEFT", 16, -84)
+  tabScrollFrame:SetPoint("BOTTOMRIGHT", IgnoredWindowBaseFrame, "BOTTOMRIGHT", -34, 10)
   --
   local tabScrollContentFrame = CreateFrame("Frame", "IgnoreWindow_ItemListFrame", IgnoredWindowBaseFrame)
   tabScrollContentFrame:SetPoint("CENTER", 0, 0)
   tabScrollContentFrame:SetSize(360, 150)
   tabScrollFrame:SetScrollChild(tabScrollContentFrame)
   IgnoredWindowBaseFrame.tabScrollContentFrame = tabScrollContentFrame
+  IgnoredWindowBaseFrame.tabScrollFrame = tabScrollFrame
+  IgnoredWindowBaseFrame.tabScrollBar = DP_CustomUIStyle:StyleScrollBar(tabScrollFrame)
   tabScrollFrame:Show()
 
   -- tab2 ******************************************************************************************
-  local tab2Button = DP_CustomFrames:CreateTab(IgnoredWindowBaseFrame, "IgnoreWindow_Tab2", 1, DisenchanterPlus:DP_i18n("Permanent items"), false, (424 - 40) / 2, 24)
-  tab2Button:SetPoint("LEFT", tab1Button, "RIGHT", 0, 0);
+  local tab2Button = DP_CustomUIStyle:CreateButton(IgnoredWindowBaseFrame, TAB_WIDTH, 28, DisenchanterPlus:DP_i18n("Permanent items"), "ghost")
+  tab2Button:SetPoint("LEFT", tab1Button, "RIGHT", 0, 0)
+  createTabUnderline(tab2Button)
+  setTabActive(tab1Button, true)
+  setTabActive(tab2Button, false)
 
   IgnoredWindowBaseFrame.tab2Button = tab2Button
   tab2Button:Show()
 
   -- tab click events
-  tab1Button:SetScript("OnClick", function(current)
-    tab1Button.active = true
-    DP_CustomFrames:EnableTab(tab1Button)
-    tab2Button.active = false
-    DP_CustomFrames:DisableTab(tab2Button)
+  tab1Button:SetScript("OnClick", function()
+    setTabActive(tab1Button, true)
+    setTabActive(tab2Button, false)
+    activeListType = ignoreListType.Session
     IgnoredWindowBaseFrame.tabScrollContentFrame:Hide()
-    DP_IgnoredWindow.PopulateIgnoreList(ignoreListType.Session, IgnoredWindowBaseFrame.tabScrollContentFrame)
-    --IgnoredWindowBaseFrame.tabScrollContentFrame = tabFrame
+    DP_IgnoredWindow.PopulateIgnoreList(activeListType, IgnoredWindowBaseFrame.tabScrollContentFrame)
   end)
-  tab2Button:SetScript("OnClick", function(current)
-    tab1Button.active = false
-    DP_CustomFrames:DisableTab(tab1Button)
-    tab2Button.active = true
-    DP_CustomFrames:EnableTab(tab2Button)
+  tab2Button:SetScript("OnClick", function()
+    setTabActive(tab1Button, false)
+    setTabActive(tab2Button, true)
+    activeListType = ignoreListType.Permanent
     IgnoredWindowBaseFrame.tabScrollContentFrame:Hide()
-    DP_IgnoredWindow.PopulateIgnoreList(ignoreListType.Permanent, IgnoredWindowBaseFrame.tabScrollContentFrame)
-    --IgnoredWindowBaseFrame.tabScrollContentFrame = tabFrame
+    DP_IgnoredWindow.PopulateIgnoreList(activeListType, IgnoredWindowBaseFrame.tabScrollContentFrame)
   end)
 
   DP_IgnoredWindow.PopulateIgnoreList(ignoreListType.Session, IgnoredWindowBaseFrame.tabScrollContentFrame)
@@ -188,11 +184,10 @@ function DP_IgnoredWindow:OpenWindow()
 
   if not windowOpened then
     C_Timer.After(0.2, function()
-      IgnoredWindowBaseFrame:SetBackdropColor(0, 0, 0, textFrameBgColorAlpha)
       IgnoredWindowBaseFrame:Show()
       windowOpened = true
       DP_IgnoredWindow.UpdatePosition()
-      DP_IgnoredWindow.PopulateIgnoreList(ignoreListType.Session, IgnoredWindowBaseFrame.tabScrollContentFrame)
+      DP_IgnoredWindow.PopulateIgnoreList(activeListType, IgnoredWindowBaseFrame.tabScrollContentFrame)
       DP_IgnoredWindow:UpdateTabQuantities()
     end)
   end
@@ -212,8 +207,8 @@ function DP_IgnoredWindow:UpdateTabQuantities()
     permanentQuantityString = string.format("|cffffcc66%d|r", permanentQuantity)
   end
 
-  IgnoredWindowBaseFrame.tab1Button.text:SetText(DisenchanterPlus:DP_i18n("Session items") .. " " .. sessionQuantityString)
-  IgnoredWindowBaseFrame.tab2Button.text:SetText(DisenchanterPlus:DP_i18n("Permanent items") .. " " .. permanentQuantityString)
+  IgnoredWindowBaseFrame.tab1Button:SetText(DisenchanterPlus:DP_i18n("Session items") .. " " .. sessionQuantityString)
+  IgnoredWindowBaseFrame.tab2Button:SetText(DisenchanterPlus:DP_i18n("Permanent items") .. " " .. permanentQuantityString)
 end
 
 function DP_IgnoredWindow:IsWindowOpened()
@@ -268,7 +263,7 @@ function DP_IgnoredWindow.PopulateIgnoreList(listType, tabFrame)
   DP_IgnoredWindow:UpdateTabQuantities()
 
   local itemNum = 1
-  local offsetV = 24
+  local offsetV = ROW_HEIGHT + ROW_GAP
   tabFrame.line = {}
 
   local ignoreList
@@ -289,33 +284,26 @@ function DP_IgnoredWindow.PopulateIgnoreList(listType, tabFrame)
     if linesInScrollContainer[tostring(itemNum)] == nil then
       local itemLineFrame = CreateFrame("Frame", "IgnoreWindow_ItemFrame" .. itemNum, tabFrame, BackdropTemplateMixin and "BackdropTemplate")
       itemLineFrame:SetPoint("TOPLEFT", tabFrame, "TOPLEFT", 0, -(offsetV * (itemNum - 1)))
-      itemLineFrame:SetSize((424 - 40) + 8, 32)
-      itemLineFrame:SetBackdrop(CUSTOM_DIALOG_BACKDROP)
-      itemLineFrame:SetBackdropColor(1, 1, 1, 0)
+      itemLineFrame:SetSize((424 - 40) + 8, ROW_HEIGHT)
+      DP_CustomUIStyle:ApplyBox(itemLineFrame, "flat")
 
       local deleteButton = CreateFrame("Button", "AutoDisenchant_DeleteButton" .. itemNum, itemLineFrame, BackdropTemplateMixin and "BackdropTemplate")
       deleteButton.lineID = itemNum
       deleteButton.itemID = itemID
       deleteButton.listType = listType
 
-      deleteButton:SetSize(32, 32)
+      deleteButton:SetSize(ROW_HEIGHT, ROW_HEIGHT)
       deleteButton:SetPoint("RIGHT", itemLineFrame, -28, 0)
       deleteButton:SetScript("OnEnter", function(current)
         GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
         GameTooltip:SetText(DisenchanterPlus:DP_i18n("Remove."), nil, nil, nil, nil, true)
-        deleteButton.text:SetTextColor(1, 1, 1)
-        deleteButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\delete:20:20|t")
-        if tabFrame.line[current.lineID] ~= nil then
-          tabFrame.line[current.lineID]:SetBackdropColor(1, 1, 1, 0.3)
-        end
+        deleteButton.icon:SetVertexColor(1, 0.35, 0.38, 1)
+        setRowHover(itemLineFrame, true)
       end)
-      deleteButton:SetScript("OnLeave", function(current)
+      deleteButton:SetScript("OnLeave", function()
         GameTooltip:Hide()
-        if tabFrame.line[current.lineID] ~= nil then
-          deleteButton.text:SetTextColor(0.6, 0.6, 0.6)
-          deleteButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\delete_a:20:20|t")
-          tabFrame.line[current.lineID]:SetBackdropColor(1, 1, 1, 0)
-        end
+        deleteButton.icon:SetVertexColor(0.6, 0.6, 0.6, 1)
+        setRowHover(itemLineFrame, false)
       end)
       deleteButton:SetScript("OnClick", function(current)
         if current.listType == ignoreListType.Permanent then
@@ -323,28 +311,20 @@ function DP_IgnoredWindow.PopulateIgnoreList(listType, tabFrame)
         else
           DP_DisenchantGroup:RemoveSessionIgnoreListItem(current.itemID)
         end
-        --DisenchanterPlus:Debug("Removed " .. current.listType .. " : " .. current.itemID)
         DP_IgnoredWindow.PopulateIgnoreList(current.listType, tabFrame)
       end)
-      deleteButton:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        tile = true,
-        edgeSize = 2,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 },
-      })
-      deleteButton:SetBackdropColor(0, 0, 0, 0)
       itemLineFrame.deleteButton = deleteButton
 
-      local deleteText = deleteButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-      local deleteString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\delete_a:20:20|t"
-      deleteText:SetPoint("CENTER", deleteButton, "CENTER")
-      deleteText:SetText(deleteString)
-      deleteText:SetTextColor(0.6, 0.6, 0.6)
-      deleteButton.text = deleteText
+      local deleteIcon = deleteButton:CreateTexture(nil, "OVERLAY")
+      deleteIcon:SetSize(20, 20)
+      deleteIcon:SetPoint("CENTER", deleteButton, "CENTER")
+      deleteIcon:SetTexture(DELETE_ICON)
+      deleteIcon:SetVertexColor(0.6, 0.6, 0.6, 1)
+      deleteButton.icon = deleteIcon
 
       local itemText = itemLineFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
       itemText.lineID = itemNum
-      itemText:SetSize((424 - 40) + 8 - 32, 32)
+      itemText:SetSize((424 - 40) + 8 - ROW_HEIGHT, ROW_HEIGHT)
       itemText:SetPoint("LEFT", itemLineFrame, 10, 0)
       itemText:SetText(itemLink)
       itemText:SetJustifyH("LEFT")
@@ -352,14 +332,17 @@ function DP_IgnoredWindow.PopulateIgnoreList(listType, tabFrame)
         GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
         GameTooltip:SetItemByID(itemID)
         GameTooltip:Show()
-        --DisenchanterPlus:Debug("itemText = " .. tostring(current.lineID))
-        tabFrame.line[current.lineID]:SetBackdropColor(1, 1, 1, 0.3)
+        setRowHover(itemLineFrame, true)
       end)
-      itemText:SetScript("OnLeave", function(current)
+      itemText:SetScript("OnLeave", function()
         GameTooltip:Hide()
-        tabFrame.line[current.lineID]:SetBackdropColor(1, 1, 1, 0)
+        setRowHover(itemLineFrame, false)
       end)
       itemLineFrame.itemText = itemText
+      DP_CustomUIStyle:ApplyFont(itemText, 0)
+      DP_CustomUIStyle:RegisterFontTarget(itemText, function()
+        DP_CustomUIStyle:ApplyFont(itemText, 0)
+      end)
       tabFrame.line[itemNum] = itemLineFrame
       linesInScrollContainer[tostring(itemNum)] = itemLineFrame
     else
@@ -375,9 +358,21 @@ function DP_IgnoredWindow.PopulateIgnoreList(listType, tabFrame)
       linesInScrollContainer[tostring(itemNum)] = itemLineFrame
       itemLineFrame:Show()
     end
+    styleRow(tabFrame.line[itemNum], itemNum)
     itemNum = itemNum + 1
   end
   tabFrame:Show()
+
+  -- El alto sigue a las filas y la scrollbar solo aparece si hay algo que desplazar
+  local scrollFrame = IgnoredWindowBaseFrame.tabScrollFrame
+  local visibleHeight = scrollFrame:GetHeight()
+  local rowsHeight = itemNum > 1 and ((itemNum - 2) * offsetV + ROW_HEIGHT) or 0
+  local hasOverflow = rowsHeight > visibleHeight
+  tabFrame:SetHeight(math.max(rowsHeight, visibleHeight))
+  IgnoredWindowBaseFrame.tabScrollBar.dpRefresh()
+  if not hasOverflow then
+    scrollFrame:SetVerticalScroll(0)
+  end
   numLinesInScrollContainer = DP_CustomFunctions:TableLength(tabFrame.line)
   --DisenchanterPlus:Debug(tostring(DP_CustomFunctions:TableLength(tabFrame.line)))
 end
