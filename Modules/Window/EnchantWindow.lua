@@ -31,6 +31,9 @@ local DP_EnchantProcess          = DP_ModuleLoader:ImportModule("DP_EnchantProce
 ---@type DP_CustomFrames
 local DP_CustomFrames            = DP_ModuleLoader:ImportModule("DP_CustomFrames")
 
+---@type DP_CustomUIStyle
+local DP_CustomUIStyle           = DP_ModuleLoader:ImportModule("DP_CustomUIStyle")
+
 ---@type DP_TradeSkillCheck
 local DP_TradeSkillCheck         = DP_ModuleLoader:ImportModule("DP_TradeSkillCheck")
 
@@ -38,25 +41,10 @@ local DP_TradeSkillCheck         = DP_ModuleLoader:ImportModule("DP_TradeSkillCh
 ---@field lineID number
 ---@field numAvailable number
 
-local DEFAULT_DIALOG_BACKDROP    = {
-  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-  edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-  tile = true,
-  tileSize = 24,
-  edgeSize = 24,
-  insets = {
-    left = 4,
-    right = 4,
-    top = 4,
-    bottom = 4,
-  },
-}
-local CUSTOM_DIALOG_BACKDROP     = {
-  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-  tile = true,
-  edgeSize = 1,
-  insets = { left = 4, right = 4, top = 4, bottom = 4 },
-}
+local ROW_IDLE_BG                = { 0.08, 0.10, 0.13, 0.9 }
+local ROW_HOVER_BG               = { 0.83, 0.68, 0.21, 0.22 }
+local ROW_SELECTED_BG            = { 0.83, 0.68, 0.21, 0.40 }
+local ACTION_ICON_SIZE           = 22
 
 local emptySlot                  = "Interface/AddOns/DisenchanterPlus/Images/Inventory/INVTYPE_SLOT"
 local unknownSlot                = "Interface/AddOns/DisenchanterPlus/Images/Inventory/Unknown"
@@ -74,7 +62,6 @@ local easy                       = "ff40c040"
 local trivial                    = "ff808080"
 
 local EnchanterPlusBaseFrame
-local textFrameBgColorAlpha      = 0.80
 local windowOpened               = false
 local itemToDisenchant
 local ignoreWindowOpened         = false
@@ -155,6 +142,12 @@ local function FindNativeSlot(equipLocation, slots, itemLink)
   end
 end
 
+local function RefreshTabScrollBars()
+  if not EnchanterPlusBaseFrame then return end
+  if EnchanterPlusBaseFrame.tabScrollBar1 then EnchanterPlusBaseFrame.tabScrollBar1.dpRefresh() end
+  if EnchanterPlusBaseFrame.tabScrollBar2 then EnchanterPlusBaseFrame.tabScrollBar2.dpRefresh() end
+end
+
 local function RefreshItemSource()
   itemSelected = nil
   lastItemCurrent = nil
@@ -162,6 +155,30 @@ local function RefreshItemSource()
   DP_EnchantWindow:PopulateEnchantList()
   DP_EnchantWindow:PopulateItemList()
   DP_EnchantWindow:CheckReadyToEnchant()
+end
+
+local HEADER_BUTTON_SIZE = (DP_CustomUIStyle.Metrics and DP_CustomUIStyle.Metrics.closeButtonSize) or 26
+local HEADER_BUTTON_Y = -9
+local HEADER_ICON_SIZE = 22
+local IMAGES_PATH = "Interface\\AddOns\\DisenchanterPlus\\Images\\"
+
+---Gold look for the craft type buttons when enabled (same as the Disenchant quality buttons)
+local function RefreshToggleVisual(button, enabled, hovered)
+  if enabled then
+    button:SetBackdropColor(0.24, 0.20, 0.09, 1)
+    button:SetBackdropBorderColor(0.78, 0.63, 0.16, 1)
+  else
+    button:SetBackdropColor(0.08, 0.09, 0.11, 0.9)
+    button:SetBackdropBorderColor(0.28, 0.30, 0.34, 1)
+  end
+  if hovered then
+    if enabled then
+      button:SetBackdropColor(0.33, 0.27, 0.12, 1)
+      button:SetBackdropBorderColor(0.98, 0.82, 0.28, 1)
+    else
+      button:SetBackdropBorderColor(0.55, 0.58, 0.62, 1)
+    end
+  end
 end
 
 function DP_EnchantWindow:CreateEnchantWindow()
@@ -173,15 +190,13 @@ function DP_EnchantWindow:CreateEnchantWindow()
   EnchanterPlusBaseFrame:SetPoint("CENTER", UIParent, "CENTER", xOffset, yOffset)
   EnchanterPlusBaseFrame:SetFrameStrata("HIGH")
   EnchanterPlusBaseFrame:SetFrameLevel(1)
-  EnchanterPlusBaseFrame:SetSize(624, 320)
+  EnchanterPlusBaseFrame:SetSize(624, 336)
   EnchanterPlusBaseFrame:SetMovable(true)
   EnchanterPlusBaseFrame:EnableMouse(true)
   EnchanterPlusBaseFrame:SetScript("OnMouseDown", DP_EnchantWindow.OnDragStart)
   EnchanterPlusBaseFrame:SetScript("OnMouseUp", DP_EnchantWindow.OnDragStop)
 
-  EnchanterPlusBaseFrame:SetBackdrop(DEFAULT_DIALOG_BACKDROP)
-  EnchanterPlusBaseFrame:SetBackdropColor(0, 0, 0, 0)
-  EnchanterPlusBaseFrame:SetBackdropBorderColor(0.8, 0.8, 0.8, 1)
+  DP_CustomUIStyle:ApplyBox(EnchanterPlusBaseFrame, "window")
   EnchanterPlusBaseFrame:SetScript("OnHide", function()
     -- La ventana tambien se puede ocultar con Escape (UISpecialFrames), no solo con CloseWindow.
     -- Si no se sincroniza el proceso, IsCraftingWindowOpen queda en true y la ventana no
@@ -205,37 +220,32 @@ function DP_EnchantWindow:CreateEnchantWindow()
     end
   end)
 
-  local titleBar = CreateFrame("Frame", "EnchantWindow_BaseFrameTitleBackground", EnchanterPlusBaseFrame)
-  titleBar:SetPoint("TOPLEFT", EnchanterPlusBaseFrame, "TOPLEFT", 0, 0)
-  titleBar:SetSize(624, 36)
-  titleBar:SetMovable(false)
-  titleBar:SetFrameStrata("HIGH")
-  titleBar:SetFrameLevel(1)
-  EnchanterPlusBaseFrame.titleBar = titleBar
-
-  local titleBackground = EnchanterPlusBaseFrame:CreateTexture(nil, "BACKGROUND")
-  titleBackground:SetDrawLayer("BACKGROUND", 2)
-  titleBackground:SetHeight(36)
-  titleBackground:SetPoint("TOPLEFT", EnchanterPlusBaseFrame, 4, -4)
-  titleBackground:SetPoint("BOTTOMRIGHT", EnchanterPlusBaseFrame, -4, 280)
-  titleBackground:SetColorTexture(DisenchanterPlus:GetAddonColorDarkRGB():GetRGB())
-  titleBackground:SetAlpha(0.8)
-  EnchanterPlusBaseFrame.titleBackground = titleBackground
-
-  local windowBackground = EnchanterPlusBaseFrame:CreateTexture(nil, "BACKGROUND")
-  windowBackground:SetDrawLayer("BACKGROUND", 1)
-  windowBackground:SetPoint("TOPLEFT", EnchanterPlusBaseFrame, 4, -4)
-  windowBackground:SetPoint("BOTTOMRIGHT", EnchanterPlusBaseFrame, -4, 4)
-  windowBackground:SetColorTexture(DisenchanterPlus:GetAddonWindowBackgroundColorRGB():GetRGB())
-  windowBackground:SetAlpha(0.8)
-  EnchanterPlusBaseFrame.windowBackground = windowBackground
-
-  -- texts
-  local titleText = EnchanterPlusBaseFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  titleText:SetTextColor(0.8, 0.8, 0.8)
-  titleText:SetPoint("TOPLEFT", EnchanterPlusBaseFrame, 20, -10)
-  titleText:SetText(DisenchanterPlus:DP_i18n("Item enchanter"))
-  EnchanterPlusBaseFrame.titleText = titleText
+  local header = DP_CustomUIStyle:CreateHeader(
+    EnchanterPlusBaseFrame,
+    DisenchanterPlus:DP_i18n("Item enchanter"),
+    "Interface\\Icons\\Trade_Engraving",
+    function()
+      DP_EnchantWindow:CloseWindow()
+    end,
+    {
+      closeIcon = "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_a",
+      closeIconHover = "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close",
+      closeIconSize = 16,
+      closeSound = function()
+        DP_CustomSounds:PlayCustomSound("WindowClose")
+      end,
+    }
+  )
+  header.CloseButton:HookScript("OnEnter", function(current)
+    GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
+    GameTooltip:SetText(DisenchanterPlus:DP_i18n("Close window until next iteration."), 1, 0.82, 0, 1, true)
+  end)
+  header.CloseButton:HookScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  EnchanterPlusBaseFrame.header = header
+  EnchanterPlusBaseFrame.titleText = header.Title
+  EnchanterPlusBaseFrame.closeButton = header.CloseButton
 
   local footText = EnchanterPlusBaseFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   footText:SetTextColor(0.6, 0.6, 0.6)
@@ -243,103 +253,66 @@ function DP_EnchantWindow:CreateEnchantWindow()
   footText:SetText("")
   EnchanterPlusBaseFrame.footText = footText
 
+  -- help button ******************************************************************************************
+  local helpButton = DP_CustomUIStyle:CreateButton(
+    EnchanterPlusBaseFrame, HEADER_BUTTON_SIZE, HEADER_BUTTON_SIZE, "", "ghost",
+    IMAGES_PATH .. "Interface\\help_a", "EnchantWindow_HelpButton", HEADER_ICON_SIZE
+  )
+  helpButton:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, -42, HEADER_BUTTON_Y)
+  helpButton:SetFrameLevel(2)
+  helpButton:SetIconColor(0.4, 0.7, 1)
+  helpButton:HookScript("OnEnter", function(current)
+    GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
+    GameTooltip:SetText(DisenchanterPlus:DP_i18n("Opens the welcome screen."), 1, 0.82, 0, 1, true)
+    current:SetIcon(IMAGES_PATH .. "Interface\\help")
+  end)
+  helpButton:HookScript("OnLeave", function(current)
+    GameTooltip:Hide()
+    current:SetIcon(IMAGES_PATH .. "Interface\\help_a")
+  end)
+  helpButton:SetScript("OnClick", function()
+    DP_CustomSounds:PlayCustomSound("ChatScrollButton")
+    DP_WelcomeWindow:ShowWindow("enchant", true)
+  end)
+
   -- settings button ******************************************************************************************
-  local settingsButton = CreateFrame("Button", "EnchantWindow_SettingsButton", EnchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
-  settingsButton:SetSize(32, 22)
-  settingsButton:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, -42, -12)
+  local settingsButton = DP_CustomUIStyle:CreateButton(
+    EnchanterPlusBaseFrame, HEADER_BUTTON_SIZE, HEADER_BUTTON_SIZE, "", "ghost",
+    IMAGES_PATH .. "Interface\\settings_a", "EnchantWindow_SettingsButton", HEADER_ICON_SIZE
+  )
+  settingsButton:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, -76, HEADER_BUTTON_Y)
   settingsButton:SetFrameLevel(2)
-  settingsButton:SetScript("OnEnter", function(current)
+  settingsButton:HookScript("OnEnter", function(current)
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Opens settings window."), 1, 0.82, 0, 1, true)
-    settingsButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\settings:16:16|t ")
-    settingsButton:SetAlpha(0.8)
+    current:SetIcon(IMAGES_PATH .. "Interface\\settings")
   end)
-  settingsButton:SetScript("OnLeave", function(current)
+  settingsButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
-    settingsButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\settings_a:16:16|t ")
-    settingsButton:SetAlpha(0.6)
+    current:SetIcon(IMAGES_PATH .. "Interface\\settings_a")
   end)
-  settingsButton:SetScript("OnClick", function(current)
+  settingsButton:SetScript("OnClick", function()
     DP_CustomSounds:PlayCustomSound("WindowClose")
     DP_SlashCommands:OpenSettingsWindow()
     DP_EnchantWindow:CloseWindow()
   end)
-  settingsButton:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    tile = true,
-    edgeSize = 2,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  settingsButton:SetBackdropColor(0.0, 0.0, 0.0, 0.0)
-  settingsButton:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  settingsButton:SetAlpha(0.6)
   EnchanterPlusBaseFrame.settingsButton = settingsButton
-
-  local settingsText = settingsButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  settingsText:SetPoint("CENTER", settingsButton, 2, 0)
-  settingsText:SetJustifyH("CENTER")
-  settingsText:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\settings_a:16:16|t ")
-  settingsButton.text = settingsText
-
   settingsButton:Hide()
 
-  -- close button ******************************************************************************************
-  local closeButton = CreateFrame("Button", "EnchantWindow_CloseButton", EnchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
-  closeButton:SetSize(32, 22)
-  closeButton:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, -10, -12)
-  closeButton:SetFrameLevel(2)
-  closeButton:SetScript("OnEnter", function(current)
-    GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
-    GameTooltip:SetText(DisenchanterPlus:DP_i18n("Close window until next iteration."), 1, 0.82, 0, 1, true)
-    closeButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close:16:16|t ")
-    closeButton:SetAlpha(0.8)
-  end)
-  closeButton:SetScript("OnLeave", function(current)
-    GameTooltip:Hide()
-    closeButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_a:16:16|t ")
-    closeButton:SetAlpha(0.6)
-  end)
-  closeButton:SetScript("OnClick", function(current)
-    DP_CustomSounds:PlayCustomSound("WindowClose")
-    DP_EnchantWindow:CloseWindow()
-  end)
-  closeButton:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    tile = true,
-    edgeSize = 2,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  closeButton:SetBackdropColor(0.0, 0.0, 0.0, 0.0)
-  closeButton:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  closeButton:SetAlpha(0.6)
-
-  local closeText = closeButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  closeText:SetPoint("CENTER", closeButton, 2, 0)
-  closeText:SetJustifyH("CENTER")
-  closeText:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_a:16:16|t ")
-  closeButton.text = closeText
-
-  EnchanterPlusBaseFrame.closeButton = closeButton
-  closeButton:Show()
-
   -- yes button ******************************************************************************************
+  local yesBackdrop = CreateFrame("Frame", "EnchantWindow_YesBackdrop", EnchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
+  yesBackdrop:SetSize(100, 26)
+  yesBackdrop:SetPoint("BOTTOMRIGHT", EnchanterPlusBaseFrame, -20, 20)
+  yesBackdrop:SetFrameLevel(2)
+  DP_CustomUIStyle:ApplyBox(yesBackdrop, "primary")
+  yesBackdrop:Hide()
+
+  -- Secure frame stays untouched; a plain frame behind it draws the dark-gold skin.
   local yesButton = CreateFrame("Button", "EnchantWindow_YesButton", EnchanterPlusBaseFrame, "SecureActionButtonTemplate")
   yesButton:SetEnabled(false)
   yesButton:SetSize(100, 26)
   yesButton:SetPoint("BOTTOMRIGHT", EnchanterPlusBaseFrame, -20, 20)
-  yesButton:SetFrameLevel(2)
-
-  local yesDummyButton = CreateFrame("Button", "EnchantWindow_YesDummyButton", EnchanterPlusBaseFrame, "UIPanelButtonTemplate")
-  yesDummyButton:SetSize(100, 26)
-  yesDummyButton:SetPoint("BOTTOMRIGHT", EnchanterPlusBaseFrame, -20, 20)
-  yesDummyButton:Hide()
-
-  local texture = yesButton:CreateTexture(nil, nil, "UIPanelButtonUpTexture")
-  yesButton:SetNormalTexture(texture)
-  yesButton:SetHighlightTexture(yesDummyButton:GetHighlightTexture())
-
-  local disabledTexture = yesDummyButton:CreateTexture(nil, nil, "UIPanelButtonDisabledTexture")
-  yesButton:SetDisabledTexture(disabledTexture)
+  yesButton:SetFrameLevel(3)
 
   -- Registrar los dos eventos es lo mismo que hace el boton de desencantamiento (probado).
   -- El cliente decide cual de los dos ejecuta la accion segun el CVar
@@ -355,6 +328,44 @@ function DP_EnchantWindow:CreateEnchantWindow()
 
   DP_EnchantWindow:UpdateKeybindings()
 
+  local yesText = yesButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local yesIcon = yesButton:CreateTexture(nil, "OVERLAY")
+  yesIcon:SetSize(ACTION_ICON_SIZE, ACTION_ICON_SIZE)
+  yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a")
+  yesIcon:SetVertexColor(0.35, 0.90, 0.35, 1)
+  yesText:SetText(DisenchanterPlus:DP_i18n("Enchant"))
+  local function layoutYesButton()
+    DP_CustomUIStyle:ApplyFont(yesText, 0)
+    local width = math.max(100, math.ceil(ACTION_ICON_SIZE + 4 + (yesText:GetStringWidth() or 0) + 24))
+    yesBackdrop:SetWidth(width)
+    yesButton:SetWidth(width)
+    DP_CustomUIStyle:LayoutIconLabel(yesButton, yesText, yesIcon, ACTION_ICON_SIZE, true, 0)
+  end
+  layoutYesButton()
+  DP_CustomUIStyle:RegisterFontTarget(yesText, layoutYesButton)
+
+  local function updateYesButtonVisual(hovered)
+    if not yesButton:IsEnabled() then
+      yesBackdrop:SetBackdropColor(0.10, 0.11, 0.14, 0.85)
+      yesBackdrop:SetBackdropBorderColor(0.18, 0.20, 0.25, 0.85)
+      yesText:SetTextColor(0.42, 0.45, 0.50)
+    elseif hovered then
+      yesBackdrop:SetBackdropColor(0.33, 0.27, 0.12, 1)
+      yesBackdrop:SetBackdropBorderColor(0.98, 0.82, 0.28, 1)
+      yesText:SetTextColor(1, 0.92, 0.55)
+    else
+      yesBackdrop:SetBackdropColor(0.24, 0.20, 0.09, 1)
+      yesBackdrop:SetBackdropBorderColor(0.78, 0.63, 0.16, 1)
+      yesText:SetTextColor(1.00, 0.88, 0.35)
+    end
+  end
+
+  yesButton:SetScript("OnShow", function()
+    yesBackdrop:Show()
+  end)
+  yesButton:SetScript("OnHide", function()
+    yesBackdrop:Hide()
+  end)
   yesButton:SetScript("OnEnter", function(current)
     local keybind = ""
     if DisenchanterPlus.db.char.general.confirmEnchant ~= nil then
@@ -362,14 +373,21 @@ function DP_EnchantWindow:CreateEnchantWindow()
     end
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Proceed with the enchantment.") .. keybind, 1, 0.82, 0, 1, true)
-    yesButton.text:SetTextColor(1, 1, 1)
-    yesButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:14:14|t " .. DisenchanterPlus:DP_i18n("Enchant"))
+    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept")
+    updateYesButtonVisual(true)
   end)
-  yesButton:SetScript("OnLeave", function(current)
+  yesButton:SetScript("OnLeave", function()
     GameTooltip:Hide()
-    yesButton.text:SetTextColor(0.6, 0.6, 0.6)
-    yesButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:14:14|t " .. DisenchanterPlus:DP_i18n("Enchant"))
+    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a")
+    updateYesButtonVisual(false)
   end)
+  hooksecurefunc(yesButton, "Enable", function()
+    updateYesButtonVisual(false)
+  end)
+  hooksecurefunc(yesButton, "Disable", function()
+    updateYesButtonVisual(false)
+  end)
+  updateYesButtonVisual(false)
   yesButton:SetScript("PreClick", function(current)
     DisenchanterPlus:Debug("Boton Enchant pulsado (enchanting=" .. tostring(enchanting) .. ")")
     if not enchanting then
@@ -391,49 +409,53 @@ function DP_EnchantWindow:CreateEnchantWindow()
   end)
   EnchanterPlusBaseFrame.yesButton = yesButton
 
-  local yesText = yesButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local yesString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:14:14|t " .. DisenchanterPlus:DP_i18n("Enchant")
-  yesText:SetPoint("CENTER", yesButton, "CENTER")
-  yesText:SetText(yesString)
-  yesText:SetTextColor(0.6, 0.6, 0.6)
-  yesButton.text = yesText
-
   -- craft buttons ******************************************************************************************
-  DP_EnchantWindow:DrawCraftButton("EnchantWindow_CraftTrivialButton", "trivial", DisenchanterPlus:DP_i18n("Trivial"), "4", -74, -12)
-  DP_EnchantWindow:DrawCraftButton("EnchantWindow_CraftEasyButton", "easy", DisenchanterPlus:DP_i18n("Easy"), "3", -106, -12)
-  DP_EnchantWindow:DrawCraftButton("EnchantWindow_CraftMediumButton", "medium", DisenchanterPlus:DP_i18n("Medium"), "2", -138, -12)
-  DP_EnchantWindow:DrawCraftButton("EnchantWindow_CraftOptimalButton", "optimal", DisenchanterPlus:DP_i18n("Optimal"), "1", -170, -12)
+  DP_EnchantWindow:DrawCraftButton("EnchantWindow_CraftTrivialButton", "trivial", DisenchanterPlus:DP_i18n("Trivial"), "4", -140, -10)
+  DP_EnchantWindow:DrawCraftButton("EnchantWindow_CraftEasyButton", "easy", DisenchanterPlus:DP_i18n("Easy"), "3", -172, -10)
+  DP_EnchantWindow:DrawCraftButton("EnchantWindow_CraftMediumButton", "medium", DisenchanterPlus:DP_i18n("Medium"), "2", -204, -10)
+  DP_EnchantWindow:DrawCraftButton("EnchantWindow_CraftOptimalButton", "optimal", DisenchanterPlus:DP_i18n("Optimal"), "1", -236, -10)
 
   -- custom buttons
-  DP_CustomFrames:DrawCustomCleanButton("6", "EnchantWindow_RefreshButton", EnchanterPlusBaseFrame, "refresh", "refresh_a",
-    DisenchanterPlus:DP_i18n("Refresh enchants"), -202, -12,
-    function()
-    end,
-    function()
-      DP_CustomSounds:PlayCustomSound("ChatScrollButton")
-      enchantSelected = nil
-      lastEnchantCurrent = nil
-      RefreshItemSource()
-    end
+  local refreshButton = DP_CustomUIStyle:CreateButton(
+    EnchanterPlusBaseFrame, HEADER_BUTTON_SIZE, HEADER_BUTTON_SIZE, "", "ghost",
+    IMAGES_PATH .. "Interface\\refresh_a", "EnchantWindow_RefreshButton", HEADER_ICON_SIZE
   )
+  refreshButton:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, -108, HEADER_BUTTON_Y)
+  refreshButton:SetFrameLevel(2)
+  refreshButton:HookScript("OnEnter", function(current)
+    GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
+    GameTooltip:SetText(DisenchanterPlus:DP_i18n("Refresh enchants"), nil, nil, nil, nil, true)
+    current:SetIcon(IMAGES_PATH .. "Interface\\refresh")
+  end)
+  refreshButton:HookScript("OnLeave", function(current)
+    GameTooltip:Hide()
+    current:SetIcon(IMAGES_PATH .. "Interface\\refresh_a")
+  end)
+  refreshButton:SetScript("OnClick", function()
+    DP_CustomSounds:PlayCustomSound("ChatScrollButton")
+    enchantSelected = nil
+    lastEnchantCurrent = nil
+    RefreshItemSource()
+  end)
   -- tab1 ******************************************************************************************
   local tab1Button = DP_CustomFrames:CreateTab(EnchanterPlusBaseFrame, "EnchantWindow_Tab1", 1, "", true, 302, 24)
-  tab1Button:SetPoint("TOPLEFT", EnchanterPlusBaseFrame, "TOPLEFT", 8, -38);
+  tab1Button:SetPoint("TOPLEFT", EnchanterPlusBaseFrame, "TOPLEFT", 8, -50);
 
   EnchanterPlusBaseFrame.tab1Button = tab1Button
   tab1Button:Show()
 
   -- tab1 scroll frame
   local tabScrollFrame1 = CreateFrame("ScrollFrame", "EnchantWindow_TabScrollFrame1", EnchanterPlusBaseFrame, "UIPanelScrollFrameTemplate")
-  tabScrollFrame1:SetPoint("TOPLEFT", EnchanterPlusBaseFrame, "TOPLEFT", 10, -65)
-  tabScrollFrame1:SetSize(275, 205)
+  tabScrollFrame1:SetPoint("TOPLEFT", EnchanterPlusBaseFrame, "TOPLEFT", 10, -82)
+  tabScrollFrame1:SetSize(275, 200)
 
   local tabScrollContentFrame1 = CreateFrame("Frame", "EnchantWindow_EnchantList", EnchanterPlusBaseFrame)
   tabScrollContentFrame1:SetPoint("TOPLEFT", tabScrollFrame1, "TOPLEFT", 0, 0)
-  tabScrollContentFrame1:SetSize(275, 205)
+  tabScrollContentFrame1:SetSize(275, 200)
   tabScrollFrame1:SetScrollChild(tabScrollContentFrame1)
   EnchanterPlusBaseFrame.tabScrollContentFrame1 = tabScrollContentFrame1
   tabScrollFrame1:Show()
+  EnchanterPlusBaseFrame.tabScrollBar1 = DP_CustomUIStyle:StyleScrollBar(tabScrollFrame1)
 
   local haveMaterialsCheck
   local function syncHaveMaterialsCheck()
@@ -460,9 +482,9 @@ function DP_EnchantWindow:CreateEnchantWindow()
 
   haveMaterialsCheck = CreateFrame("CheckButton", nil, tab1Button, "UICheckButtonTemplate")
   haveMaterialsCheck:SetSize(24, 24)
-  haveMaterialsCheck:SetPoint("LEFT", tab1Button, "LEFT", 80, 0)
+  haveMaterialsCheck:SetPoint("LEFT", tab1Button, "LEFT", 80, 4)
   local haveMaterialsLabel = haveMaterialsCheck:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  haveMaterialsLabel:SetPoint("LEFT", haveMaterialsCheck, "RIGHT", 2, 0)
+  haveMaterialsLabel:SetPoint("LEFT", tab1Button, "LEFT", 106, 4)
   haveMaterialsLabel:SetText(DisenchanterPlus:DP_i18n("Have Materials"))
   haveMaterialsCheck:SetScript("OnClick", toggleHaveMaterials)
   syncHaveMaterialsCheck()
@@ -479,22 +501,23 @@ function DP_EnchantWindow:CreateEnchantWindow()
 
   -- tab2 ******************************************************************************************
   local tab2Button = DP_CustomFrames:CreateTab(EnchanterPlusBaseFrame, "EnchantWindow_Tab2", 1, "", true, 302, 24)
-  tab2Button:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, "TOPRIGHT", -8, -38);
+  tab2Button:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, "TOPRIGHT", -8, -50);
 
   EnchanterPlusBaseFrame.tab2Button = tab2Button
   tab2Button:Show()
 
   -- tab1 scroll frame
   local tabScrollFrame2 = CreateFrame("ScrollFrame", "EnchantWindow_TabScrollFrame2", EnchanterPlusBaseFrame, "UIPanelScrollFrameTemplate")
-  tabScrollFrame2:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, "TOPRIGHT", -30, -65)
-  tabScrollFrame2:SetSize(275, 205)
+  tabScrollFrame2:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, "TOPRIGHT", -30, -82)
+  tabScrollFrame2:SetSize(275, 200)
 
   local tabScrollContentFrame2 = CreateFrame("Frame", "EnchantWindow_ItemList", EnchanterPlusBaseFrame)
   tabScrollContentFrame2:SetPoint("TOPLEFT", tabScrollFrame2, "TOPLEFT", 0, 0)
-  tabScrollContentFrame2:SetSize(275, 205)
+  tabScrollContentFrame2:SetSize(275, 200)
   tabScrollFrame2:SetScrollChild(tabScrollContentFrame2)
   EnchanterPlusBaseFrame.tabScrollContentFrame2 = tabScrollContentFrame2
   tabScrollFrame2:Show()
+  EnchanterPlusBaseFrame.tabScrollBar2 = DP_CustomUIStyle:StyleScrollBar(tabScrollFrame2)
 
   local sourceLabels = {
     bags = DisenchanterPlus:DP_i18n("Items in bags"),
@@ -590,7 +613,6 @@ function DP_EnchantWindow:OpenWindow()
     C_Timer.After(0.2, function()
       -- Si la profesion se cerro antes de que se mostrara la ventana, no mostrarla.
       if not DP_EnchantProcess:IsCraftingWindowOpen() then return end
-      EnchanterPlusBaseFrame:SetBackdropColor(0, 0, 0, textFrameBgColorAlpha)
       EnchanterPlusBaseFrame:Show()
       EnchanterPlusBaseFrame.settingsButton:Show()
       DP_EnchantWindow:PopulateItemList()
@@ -630,7 +652,7 @@ function DP_EnchantWindow:CloseWindow()
     lastEnchantCurrent.text:SetTextColor(1, 1, 1, 0.1)
     lastEnchantCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
     if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[lastEnchantCurrent.lineID] then
-      EnchanterPlusBaseFrame.tabScrollContentFrame1.line[lastEnchantCurrent.lineID]:SetBackdropColor(1, 1, 1, 0)
+      EnchanterPlusBaseFrame.tabScrollContentFrame1.line[lastEnchantCurrent.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
     end
     enchantSelected = nil
     lastEnchantCurrent = nil
@@ -758,7 +780,7 @@ function DP_EnchantWindow:PopulateEnchantList()
   enchantSelected = nil
   lastEnchantCurrent = nil
   local itemNum = 1
-  local offsetV = 24
+  local offsetV = 34
   local tradeSkillLines, nativeFiltersApplied = DP_EnchantProcess:GetTradeSkillLines()
   local filterWithoutMaterials = not nativeFiltersApplied and DP_TradeSkillCheck:GetRecipeFilter("filterWithoutMaterials")
   EnchanterPlusBaseFrame.tabScrollContentFrame1.line = {}
@@ -773,9 +795,10 @@ function DP_EnchantWindow:PopulateEnchantList()
   local craftTypes = DisenchanterPlus.db.char.general.enchantCraftType or {}
   local craftTypesList = {}
 
-  for k, craftTypesValue in pairs(craftTypes) do
-    if craftTypesValue then
-      table.insert(craftTypesList, craftTypesIndex[k])
+  -- Same rule as CheckCraftTypeStatus: a missing key counts as enabled, so the list matches the button state
+  for craftIndex, craftTypeName in pairs(craftTypesIndex) do
+    if craftTypes[craftIndex] ~= false then
+      table.insert(craftTypesList, craftTypeName)
     end
   end
 
@@ -820,8 +843,8 @@ function DP_EnchantWindow:PopulateEnchantList()
 
         enchantLineFrame:SetPoint("TOPLEFT", EnchanterPlusBaseFrame.tabScrollContentFrame1, "TOPLEFT", 0, -(offsetV * (itemNum - 1)))
         enchantLineFrame:SetSize(310, 32)
-        enchantLineFrame:SetBackdrop(CUSTOM_DIALOG_BACKDROP)
-        enchantLineFrame:SetBackdropColor(1, 1, 1, 0)
+        DP_CustomUIStyle:ApplyBox(enchantLineFrame, "flat")
+        enchantLineFrame:SetBackdropColor(unpack(ROW_IDLE_BG))
         enchantLineFrame:EnableMouse(true)
 
         -- select button
@@ -829,6 +852,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         acceptEnchantButton.lineID = itemNum
         acceptEnchantButton.numAvailable = lineInfo.NumAvailable or 0
         acceptEnchantButton.craftType = lineInfo.CraftType
+        acceptEnchantButton.canSkillUp = lineInfo.CanSkillUp
         acceptEnchantButton.craftName = lineInfo.CraftName
         acceptEnchantButton.craftDescription = lineInfo.CraftDescription
         acceptEnchantButton.reagents = lineInfo.Reagents
@@ -842,7 +866,7 @@ function DP_EnchantWindow:PopulateEnchantList()
             current.text:SetTextColor(1, 1, 1, 0.6)
             current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
             if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID] then
-              EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(1, 1, 1, 0.3)
+              EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(unpack(ROW_HOVER_BG))
             end
           end
         end
@@ -853,7 +877,7 @@ function DP_EnchantWindow:PopulateEnchantList()
             current.text:SetTextColor(1, 1, 1, 0.1)
             current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:24:24|t")
             if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID] then
-              EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(1, 1, 1, 0)
+              EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
             end
           end
         end
@@ -866,12 +890,12 @@ function DP_EnchantWindow:PopulateEnchantList()
               lastEnchantCurrent.text:SetTextColor(1, 1, 1, 0.1)
               lastEnchantCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
               if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[lastEnchantCurrent.lineID] then
-                EnchanterPlusBaseFrame.tabScrollContentFrame1.line[lastEnchantCurrent.lineID]:SetBackdropColor(1, 1, 1, 0)
+                EnchanterPlusBaseFrame.tabScrollContentFrame1.line[lastEnchantCurrent.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
               end
             end
             current.text:SetTextColor(1, 1, 1, 1)
             if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID] then
-              EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(1, 1, 1, 0.6)
+              EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(unpack(ROW_SELECTED_BG))
             end
             enchantSelected = current.lineID
             lastEnchantCurrent = current
@@ -887,7 +911,7 @@ function DP_EnchantWindow:PopulateEnchantList()
             current.text:SetTextColor(1, 1, 1, 0.1)
             current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
             if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID] then
-              EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(1, 1, 1, 0)
+              EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
             end
             enchantSelected = nil
             lastEnchantCurrent = nil
@@ -957,6 +981,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         acceptEnchantButton.lineID = itemNum
         acceptEnchantButton.numAvailable = lineInfo.NumAvailable or 0
         acceptEnchantButton.craftType = lineInfo.CraftType
+        acceptEnchantButton.canSkillUp = lineInfo.CanSkillUp
         acceptEnchantButton.craftName = lineInfo.CraftName
         acceptEnchantButton.craftDescription = lineInfo.CraftDescription
         acceptEnchantButton.reagents = lineInfo.Reagents
@@ -964,7 +989,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         local enchantTextButton = enchantLineFrame.enchantTextButton
         enchantTextButton.lineID = itemNum
 
-        enchantLineFrame:SetBackdropColor(1, 1, 1, 0)
+        enchantLineFrame:SetBackdropColor(unpack(ROW_IDLE_BG))
 
         local enchantLineText = enchantLineFrame.enchantLineText
         enchantLineText.lineID = itemNum
@@ -986,7 +1011,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         local icon = lastEnchantCurrent.numAvailable > 0 and "accept_c" or "close_c"
         lastEnchantCurrent.text:SetTextColor(1, 1, 1, 1)
         lastEnchantCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\" .. icon .. ":24:24|t")
-        line:SetBackdropColor(1, 1, 1, 0.6)
+        line:SetBackdropColor(unpack(ROW_SELECTED_BG))
       end
       itemNum = itemNum + 1
     end
@@ -996,7 +1021,8 @@ function DP_EnchantWindow:PopulateEnchantList()
 
   -- El scroll child debe crecer con las filas; si no, las listas largas no se pueden scrollear.
   local enchantListHeight = offsetV * math.max(numLinesInEnchantContainer - 1, 0) + 32 + 8
-  EnchanterPlusBaseFrame.tabScrollContentFrame1:SetHeight(math.max(205, enchantListHeight))
+  EnchanterPlusBaseFrame.tabScrollContentFrame1:SetHeight(math.max(200, enchantListHeight))
+  RefreshTabScrollBars()
 
   if selectedRecipeID and not enchantSelected then
     DP_EnchantWindow:DisableEnchantButton()
@@ -1088,7 +1114,7 @@ function DP_EnchantWindow:PopulateItemList()
   itemSelected = nil
   lastItemCurrent = nil
   local itemNum = 1
-  local offsetV = 24
+  local offsetV = 34
   local items = showEquippedItems and GetEquippedEnchantItems() or DP_BagsCheck:GetItemsInBags()
 
   -- Hiding a line under the mouse fires its OnLeave, which reads the line table, so reset it after hiding
@@ -1098,17 +1124,11 @@ function DP_EnchantWindow:PopulateItemList()
     end
   end
   EnchanterPlusBaseFrame.tabScrollContentFrame2.line = {}
-  local equipLocations
-  if lastEnchantCurrent then
-    equipLocations = DP_EnchantWindow:GetEquipLocationFromEnchant(lastEnchantCurrent.craftName)
-  else
-    equipLocations = {}
-    for _, locations in pairs(DP_EnchantPatterns:GetEquipLocationsForEnchantTypes()) do
-      for _, equipLocation in ipairs(locations) do
-        table.insert(equipLocations, equipLocation)
-      end
-    end
+  -- Items are only listed once an enchant is selected
+  if not lastEnchantCurrent then
+    items = {}
   end
+  local equipLocations = lastEnchantCurrent and DP_EnchantWindow:GetEquipLocationFromEnchant(lastEnchantCurrent.craftName)
   local nativeSlots = DP_TradeSkillCheck:GetEnchantSlotFilters()
   for i = #items, 1, -1 do
     local item = items[i]
@@ -1121,7 +1141,8 @@ function DP_EnchantWindow:PopulateItemList()
   end
 
   if DP_CustomFunctions:TableIsEmpty(items) then
-    EnchanterPlusBaseFrame.tabScrollContentFrame2:SetHeight(205)
+    EnchanterPlusBaseFrame.tabScrollContentFrame2:SetHeight(200)
+    RefreshTabScrollBars()
     if previousItem then DP_EnchantWindow:PopulateEnchantList() end
     if lastEnchantCurrent then
       EnchanterPlusBaseFrame.footText:SetText("|cffff650a" .. DisenchanterPlus:DP_i18n("There are no items for this enchantment.") .. "|r")
@@ -1141,8 +1162,8 @@ function DP_EnchantWindow:PopulateItemList()
 
       itemLineFrame:SetPoint("TOPLEFT", EnchanterPlusBaseFrame.tabScrollContentFrame2, "TOPLEFT", 0, -(offsetV * (itemNum - 1)))
       itemLineFrame:SetSize(310, 32)
-      itemLineFrame:SetBackdrop(CUSTOM_DIALOG_BACKDROP)
-      itemLineFrame:SetBackdropColor(1, 1, 1, 0)
+      DP_CustomUIStyle:ApplyBox(itemLineFrame, "flat")
+      itemLineFrame:SetBackdropColor(unpack(ROW_IDLE_BG))
       itemLineFrame:EnableMouse(true)
 
       -- select button ***************************************************************************************************************************************
@@ -1157,7 +1178,7 @@ function DP_EnchantWindow:PopulateItemList()
         if itemSelected ~= current.lineID then
           current.text:SetTextColor(1, 1, 1, 0.6)
           current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
-          EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(1, 1, 1, 0.3)
+          EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(unpack(ROW_HOVER_BG))
         end
       end)
       acceptItemButton:SetScript("OnLeave", function(current)
@@ -1165,7 +1186,7 @@ function DP_EnchantWindow:PopulateItemList()
         if itemSelected ~= current.lineID then
           current.text:SetTextColor(1, 1, 1, 0.1)
           current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:24:24|t")
-          EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(1, 1, 1, 0)
+          EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
         end
       end)
       acceptItemButton:SetScript("OnClick", function(current)
@@ -1174,17 +1195,17 @@ function DP_EnchantWindow:PopulateItemList()
           if lastItemCurrent then
             lastItemCurrent.text:SetTextColor(1, 1, 1, 0.1)
             lastItemCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
-            EnchanterPlusBaseFrame.tabScrollContentFrame2.line[lastItemCurrent.lineID]:SetBackdropColor(1, 1, 1, 0)
+            EnchanterPlusBaseFrame.tabScrollContentFrame2.line[lastItemCurrent.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
           end
           current.text:SetTextColor(1, 1, 1, 1)
           current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_c:24:24|t")
-          EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(1, 1, 1, 0.6)
+          EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(unpack(ROW_SELECTED_BG))
           itemSelected = current.lineID
           lastItemCurrent = current
         else
           current.text:SetTextColor(1, 1, 1, 0.1)
           current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
-          EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(1, 1, 1, 0)
+          EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
           itemSelected = nil
           lastItemCurrent = nil
           DP_EnchantWindow:DisableEnchantButton()
@@ -1240,7 +1261,7 @@ function DP_EnchantWindow:PopulateItemList()
           local tabFrame = EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]
           tabFrame.acceptItemButton.text:SetTextColor(1, 1, 1, 0.6)
           tabFrame.acceptItemButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
-          tabFrame:SetBackdropColor(1, 1, 1, 0.3)
+          tabFrame:SetBackdropColor(unpack(ROW_HOVER_BG))
         end
       end)
       itemLineText:SetScript("OnLeave", function(current)
@@ -1248,7 +1269,7 @@ function DP_EnchantWindow:PopulateItemList()
           local tabFrame = EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]
           tabFrame.acceptItemButton.text:SetTextColor(1, 1, 1, 0.1)
           tabFrame.acceptItemButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:24:24|t")
-          tabFrame:SetBackdropColor(1, 1, 1, 0.0)
+          tabFrame:SetBackdropColor(unpack(ROW_IDLE_BG))
         end
       end)
       itemLineFrame.itemLineText = itemLineText
@@ -1256,7 +1277,7 @@ function DP_EnchantWindow:PopulateItemList()
       itemContainerLines[tostring(itemNum)] = itemLineFrame
     else
       local itemLineFrame = itemContainerLines[tostring(itemNum)]
-      itemLineFrame:SetBackdropColor(1, 1, 1, 0)
+      itemLineFrame:SetBackdropColor(unpack(ROW_IDLE_BG))
       itemLineFrame.itemCorrect = false
       itemLineFrame.itemID = lineInfo.ItemID
       itemLineFrame.itemName = lineInfo.ItemName
@@ -1291,7 +1312,7 @@ function DP_EnchantWindow:PopulateItemList()
       lastItemCurrent = line.acceptItemButton
       lastItemCurrent.text:SetTextColor(1, 1, 1, 1)
       lastItemCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_c:24:24|t")
-      line:SetBackdropColor(1, 1, 1, 0.6)
+      line:SetBackdropColor(unpack(ROW_SELECTED_BG))
     end
     itemNum = itemNum + 1
   end
@@ -1301,7 +1322,8 @@ function DP_EnchantWindow:PopulateItemList()
 
   -- El scroll child debe crecer con las filas; si no, las listas largas no se pueden scrollear.
   local itemListHeight = offsetV * math.max(numLinesInItemContainer - 1, 0) + 32 + 8
-  EnchanterPlusBaseFrame.tabScrollContentFrame2:SetHeight(math.max(205, itemListHeight))
+  EnchanterPlusBaseFrame.tabScrollContentFrame2:SetHeight(math.max(200, itemListHeight))
+  RefreshTabScrollBars()
 
   if previousItem and not itemSelected then DP_EnchantWindow:PopulateEnchantList() end
   if lastEnchantCurrent and not itemSelected then
@@ -1406,6 +1428,10 @@ function DP_EnchantWindow:CheckReadyToEnchant()
     if enchanting or lastItemCurrent ~= selectedItem or not lastEnchantCurrent or lastEnchantCurrent.numAvailable <= 0 then return end
     DP_EnchantWindow:EnableEnchantButton()
     local footText = "|cff1cee1c" .. DisenchanterPlus:DP_i18n("You can start to enchant.") .. "|r"
+    if lastEnchantCurrent.canSkillUp == false then
+      -- Blizzard hides the skill-up icon here, so warn that this craft will not raise skill
+      footText = footText .. " |cffff650a" .. DisenchanterPlus:DP_i18n("This enchantment won't increase your skill.") .. "|r"
+    end
     EnchanterPlusBaseFrame.footText:SetText(footText)
   end)
 end
@@ -1482,50 +1508,36 @@ function DP_EnchantWindow:DrawCraftButton(name, icon, tooltipText, craftIndex, x
     EnchanterPlusBaseFrame.craftButton = {}
   end
 
-  local craftButton = CreateFrame("Button", name, EnchanterPlusBaseFrame, BackdropTemplateMixin and "BackdropTemplate")
+  local craftPath = IMAGES_PATH .. "CraftTypes\\" .. icon
+  local craftButton = DP_CustomUIStyle:CreateButton(
+    EnchanterPlusBaseFrame, HEADER_BUTTON_SIZE, HEADER_BUTTON_SIZE, "", "ghost",
+    craftPath, name, 16
+  )
   craftButton.craftIndex = craftIndex
-  craftButton:SetSize(32, 22)
   craftButton:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, x, y)
   craftButton:SetFrameLevel(2)
+
+  local function refreshCraftVisual(hovered)
+    local enabled = DP_EnchantWindow:CheckCraftTypeStatus(craftIndex)
+    craftButton:SetIcon(enabled and craftPath .. "_fill" or craftPath)
+    RefreshToggleVisual(craftButton, enabled, hovered)
+  end
+  craftButton.RefreshVisual = refreshCraftVisual
+
   craftButton:SetScript("OnEnter", function(current)
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(tooltipText, 1, 0.82, 0, 1, true)
-    current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\CraftTypes\\" .. icon .. "_fill:16:16|t ") --.. DisenchanterPlus:DP_i18n("Settings")
-    current:SetAlpha(0.8)
+    refreshCraftVisual(true)
   end)
-  craftButton:SetScript("OnLeave", function(current)
+  craftButton:SetScript("OnLeave", function()
     GameTooltip:Hide()
-    local craftString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\CraftTypes\\" .. icon .. ":16:16|t "
-    if DP_EnchantWindow:CheckCraftTypeStatus(current.craftIndex) then
-      craftString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\CraftTypes\\" .. icon .. "_fill:16:16|t "
-    end
-    current.text:SetText(craftString)
-    current:SetAlpha(0.6)
+    refreshCraftVisual(false)
   end)
-  craftButton:SetScript("OnClick", function(current)
+  craftButton:SetScript("OnClick", function()
     DP_EnchantWindow:ClickCraftTypeButton(craftIndex, icon)
   end)
-  craftButton:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    tile = true,
-    edgeSize = 2,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  craftButton:SetBackdropColor(0.0, 0.0, 0.0, 0.0)
-  craftButton:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  craftButton:SetAlpha(0.6)
 
-  local craftText = craftButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local craftString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\CraftTypes\\" .. icon .. ":16:16|t "
-  if DP_EnchantWindow:CheckCraftTypeStatus(craftIndex) then
-    craftString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\CraftTypes\\" .. icon .. "_fill:16:16|t "
-  end
-
-  craftText:SetPoint("CENTER", craftButton, 2, 0)
-  craftText:SetJustifyH("CENTER")
-  craftText:SetText(craftString)
-  craftButton.text = craftText
-
+  refreshCraftVisual(false)
   EnchanterPlusBaseFrame.craftButton[craftIndex] = craftButton
   craftButton:Show()
 end
@@ -1560,11 +1572,7 @@ end
 function DP_EnchantWindow:RedrawCraftButton(craftIndex, icon)
   local craftButton = EnchanterPlusBaseFrame.craftButton[craftIndex]
   if craftButton then
-    local craftString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\CraftTypes\\" .. icon .. ":16:16|t "
-    if DP_EnchantWindow:CheckCraftTypeStatus(craftIndex) then
-      craftString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\CraftTypes\\" .. icon .. "_fill:16:16|t "
-    end
-    craftButton.text:SetText(craftString)
+    craftButton.RefreshVisual(craftButton:IsMouseOver())
     C_Timer.After(0.1, function()
       enchantSelected = nil
       lastEnchantCurrent = nil

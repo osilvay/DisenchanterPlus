@@ -1,24 +1,11 @@
 ---@class DP_WelcomeWindow
 local DP_WelcomeWindow = DP_ModuleLoader:CreateModule("DP_WelcomeWindow")
-
-local DEFAULT_DIALOG_BACKDROP = {
-  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-  edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-  tile = true,
-  tileSize = 24,
-  edgeSize = 24,
-  insets = {
-    left = 4,
-    right = 4,
-    top = 4,
-    bottom = 4,
-  },
-}
+local DP_CustomUIStyle = DP_ModuleLoader:ImportModule("DP_CustomUIStyle")
+local DP_CustomSounds = DP_ModuleLoader:ImportModule("DP_CustomSounds")
 
 local FRAME_WIDTH = 540
 local FRAME_HEIGHT = 430
 local TEXT_WIDTH = 450
-local textFrameBgColorAlpha = 0.85
 
 local frames = {}
 local shownThisSession = {
@@ -114,6 +101,9 @@ end
 local function UpdateScrollHeight(frame)
   local textHeight = frame.bodyText:GetStringHeight() or 0
   frame.scrollChild:SetHeight(math.max(textHeight + 10, 10))
+  if frame.scrollBar then
+    frame.scrollBar.dpRefresh()
+  end
 end
 
 ---Remove the frame from UISpecialFrames
@@ -156,34 +146,44 @@ function DP_WelcomeWindow:CreateWelcomeFrame(kind)
   frame:SetScript("OnMouseUp", function(self)
     self:StopMovingOrSizing()
   end)
-  frame:SetBackdrop(DEFAULT_DIALOG_BACKDROP)
-  frame:SetBackdropColor(0, 0, 0, textFrameBgColorAlpha)
-  frame:SetBackdropBorderColor(0.8, 0.8, 0.8, 1)
+  DP_CustomUIStyle:ApplyBox(frame, "window")
 
-  local windowBackground = frame:CreateTexture(nil, "BACKGROUND")
-  windowBackground:SetDrawLayer("BACKGROUND", 1)
-  windowBackground:SetPoint("TOPLEFT", frame, 4, -4)
-  windowBackground:SetPoint("BOTTOMRIGHT", frame, -4, 4)
-  windowBackground:SetColorTexture(DisenchanterPlus:GetAddonWindowBackgroundColorRGB():GetRGB())
-  windowBackground:SetAlpha(0.8)
-  frame.windowBackground = windowBackground
-
-  -- title
-  local titleText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  titleText:SetPoint("TOPLEFT", frame, 20, -12)
-  titleText:SetText(DisenchanterPlus:GetAddonColoredName())
-  frame.titleText = titleText
+  -- header
+  local header = DP_CustomUIStyle:CreateHeader(
+    frame,
+    DisenchanterPlus:GetAddonColoredName(),
+    nil,
+    function()
+      DP_WelcomeWindow:CloseWindow(kind)
+    end,
+    {
+      closeIcon = "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_a",
+      closeIconHover = "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close",
+      closeSound = function()
+        DP_CustomSounds:PlayCustomSound("WindowClose")
+      end,
+    }
+  )
+  frame.header = header
 
   local subtitleText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  subtitleText:SetPoint("TOPLEFT", frame, 20, -34)
+  subtitleText:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 14, -8)
   subtitleText:SetTextColor(0.8, 0.8, 0.8)
   subtitleText:SetText(string.format("%s - %s", t("Welcome screen"), t(windowTitles[kind])))
   frame.subtitleText = subtitleText
 
+  -- body card
+  local card = CreateFrame("Frame", nil, frame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  card:SetPoint("TOPLEFT", subtitleText, "BOTTOMLEFT", -4, -10)
+  card:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 60)
+  DP_CustomUIStyle:ApplyBox(card, "card")
+  frame.card = card
+
   -- scrollable content
   local scrollFrame = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-  scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -60)
-  scrollFrame:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -44, 56)
+  scrollFrame:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -10)
+  scrollFrame:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -28, 10)
+  frame.scrollBar = DP_CustomUIStyle:StyleScrollBar(scrollFrame)
   frame.scrollFrame = scrollFrame
 
   local scrollChild = CreateFrame("Frame", nil, scrollFrame)
@@ -223,10 +223,8 @@ function DP_WelcomeWindow:CreateWelcomeFrame(kind)
   checkText:SetTextColor(1, 1, 1)
 
   -- close button
-  local closeButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  closeButton:SetSize(110, 26)
+  local closeButton = DP_CustomUIStyle:CreateButton(frame, 110, 26, t("Close"), "primary")
   closeButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -24, 18)
-  closeButton:SetText(t("Close"))
   closeButton:SetScript("OnClick", function()
     DP_WelcomeWindow:CloseWindow(kind)
   end)
@@ -249,28 +247,27 @@ function DP_WelcomeWindow:CreateWelcomeFrame(kind)
   return frame
 end
 
----Show the welcome frame for the given window once per session
+---Show the welcome frame for the given window, regardless of the saved settings
 ---@param kind string
-function DP_WelcomeWindow:ShowIfNeeded(kind)
+---@param dockRight boolean|nil Anchor the frame to the right of the main window
+function DP_WelcomeWindow:ShowWindow(kind, dockRight)
   if kind ~= "enchant" and kind ~= "disenchant" then return end
-  if shownThisSession[kind] then return end
-  if DisenchanterPlus.db == nil or DisenchanterPlus.db.char == nil or DisenchanterPlus.db.char.general == nil then return end
-  if DisenchanterPlus.db.char.general.hideWelcomeScreen then return end
-  if InCombatLockdown() or UnitAffectingCombat("player") then return end
-
-  shownThisSession[kind] = true
 
   if not frames[kind] then
     frames[kind] = DP_WelcomeWindow:CreateWelcomeFrame(kind)
   end
 
   local frame = frames[kind]
-  frame.checkButton:SetChecked(false)
+  frame.checkButton:SetChecked(DisenchanterPlus.db.char.general.hideWelcomeScreen and true or false)
 
   -- Keep only the welcome frame in UISpecialFrames while it is open, so Escape
   -- closes the welcome screen instead of the main window behind it.
   local mainFrameName = windowMainFrameNames[kind]
   local mainFrame = _G[mainFrameName]
+  if dockRight and mainFrame then
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", mainFrame, "TOPRIGHT", 10, 0)
+  end
   if mainFrame then
     RemoveFromUISpecialFrames(mainFrameName)
     if not hookedParents[kind] then
@@ -285,6 +282,19 @@ function DP_WelcomeWindow:ShowIfNeeded(kind)
 
   frame:Show()
   UpdateScrollHeight(frame)
+end
+
+---Show the welcome frame for the given window once per session
+---@param kind string
+function DP_WelcomeWindow:ShowIfNeeded(kind)
+  if kind ~= "enchant" and kind ~= "disenchant" then return end
+  if shownThisSession[kind] then return end
+  if DisenchanterPlus.db == nil or DisenchanterPlus.db.char == nil or DisenchanterPlus.db.char.general == nil then return end
+  if DisenchanterPlus.db.char.general.hideWelcomeScreen then return end
+  if InCombatLockdown() or UnitAffectingCombat("player") then return end
+
+  shownThisSession[kind] = true
+  DP_WelcomeWindow:ShowWindow(kind)
 end
 
 ---Close the welcome frame for the given window

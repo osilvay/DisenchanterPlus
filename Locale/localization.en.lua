@@ -108,6 +108,7 @@ L["Available commands"]                                                         
 L["Auto disenchant"]                                                               = true
 L["Items left"]                                                                    = true
 L["Opens settings window."]                                                        = true
+L["Opens the welcome screen."]                                                     = true
 L["Settings"]                                                                      = true
 L["Do not disenchant this item during this game session."]                         = true
 L["No"]                                                                            = true
@@ -192,6 +193,7 @@ L["Items in bags"]                                                              
 L["Items on me"] = true
 L["Select"]                                                                        = true
 L["You can start to enchant."]                                                     = true
+L["This enchantment won't increase your skill."]                                   = true
 L["Enchanting..."]                                                                 = true
 L["You don't have any materials for that enchantment."]                            = true
 L["There are no items for this enchantment."]                                      = true

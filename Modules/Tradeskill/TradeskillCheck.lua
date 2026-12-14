@@ -188,7 +188,9 @@ end
 ---@return table
 ---@return boolean? nativeFiltersApplied
 function DP_TradeSkillCheck:GetTradeSkillLines()
-  if DisenchanterPlus.IsForever then
+  -- TBC 2.5.x uses the modern profession API (relativeDifficulty), not GetCraftInfo
+  local hasModernTradeSkillAPI = C_TradeSkillUI and C_TradeSkillUI.GetFilteredRecipeIDs ~= nil
+  if DisenchanterPlus.IsForever or (DisenchanterPlus.IsTBC and hasModernTradeSkillAPI) then
     -- Forever / modern client
     return DP_TradeSkillCheck:GetTradeSkillLinesForForever()
   elseif DisenchanterPlus.IsClassic or DisenchanterPlus.IsHardcore
@@ -270,15 +272,12 @@ function DP_TradeSkillCheck:GetTradeSkillLinesForForever()
         end
       end
 
-      local craftType = GetCraftTypeFromRelativeDifficulty(recipeInfo.relativeDifficulty)
-      if recipeInfo.canSkillUp == false then
-        craftType = "trivial"
-      end
       table.insert(lines, {
         Index = recipeID,
         CraftName = recipeInfo.name,
         CraftDescription = craftDescription,
-        CraftType = craftType,
+        CraftType = GetCraftTypeFromRelativeDifficulty(recipeInfo.relativeDifficulty),
+        CanSkillUp = recipeInfo.canSkillUp == true,
         NumAvailable = C_TradeSkillUI.GetCraftableCount(recipeID) or 0,
         Reagents = reagents
       })
