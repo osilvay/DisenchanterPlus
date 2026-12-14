@@ -62,7 +62,7 @@ local function setIgnoreToggleState(button, active)
   if not button then return end
   button._ignoreActive = active
   local icon = active and "clean_list2" or "clean_list2_a"
-  button:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\" .. icon)
+  button:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\" .. icon)
   if active then
     button:SetIconColor(1, 0.85, 0.2)
   else
@@ -346,7 +346,7 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
   -- no button ******************************************************************************************
   local noButton = DP_CustomUIStyle:CreateButton(
     DisenchanterPlusBaseFrame, 95, 26, DisenchanterPlus:DP_i18n("Cancel"), "default",
-    "Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close_a",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_a",
     "AutoDisenchant_NoButton", ACTION_ICON_SIZE
   )
   noButton:SetPoint("BOTTOMRIGHT", DisenchanterPlusBaseFrame, -130, 20)
@@ -360,11 +360,11 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
     end
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Do not disenchant this item during this game session.") .. keybind, 1, 0.82, 0, 1, true)
-    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close")
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close")
   end)
   noButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
-    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close_a")
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_a")
   end)
   noButton:SetScript("OnClick", function()
     DP_CustomSounds:PlayCustomSound("WindowClose")
@@ -400,7 +400,7 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
   local yesText = yesButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   local yesIcon = yesButton:CreateTexture(nil, "OVERLAY")
   yesIcon:SetSize(ACTION_ICON_SIZE, ACTION_ICON_SIZE)
-  yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a")
+  yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a")
   yesIcon:SetVertexColor(0.35, 0.90, 0.35, 1)
   yesText:SetText(DisenchanterPlus:DP_i18n("Proceed"))
   local function layoutYesButton()
@@ -443,12 +443,12 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
     end
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Proceed with the enchantment.") .. keybind, 1, 0.82, 0, 1, true)
-    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept")
+    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept")
     updateYesButtonVisual(true)
   end)
   yesButton:SetScript("OnLeave", function()
     GameTooltip:Hide()
-    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a")
+    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a")
     updateYesButtonVisual(false)
   end)
   hooksecurefunc(yesButton, "Enable", function()
@@ -468,7 +468,7 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
   -- ignore button ******************************************************************************************
   local ignoreButton = DP_CustomUIStyle:CreateButton(
     DisenchanterPlusBaseFrame, 90, 26, DisenchanterPlus:DP_i18n("Ignore"), "default",
-    "Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\cancel1_a",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\cancel1_a",
     "AutoDisenchant_IgnoreButton", ACTION_ICON_SIZE
   )
   ignoreButton:SetPoint("BOTTOMLEFT", DisenchanterPlusBaseFrame, 20, 20)
@@ -482,11 +482,11 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
     end
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Add this item to the permanent ignore list.") .. keybind, 1, 0.82, 0, 1, true)
-    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\cancel1")
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\cancel1")
   end)
   ignoreButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
-    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\cancel1_a")
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\cancel1_a")
   end)
   ignoreButton:SetScript("OnClick", function()
     DP_CustomSounds:PlayCustomSound("WindowClose")
@@ -500,7 +500,7 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
   -- clear permanent button ******************************************************************************************
   local clearPermanentButton = DP_CustomUIStyle:CreateButton(
     DisenchanterPlusBaseFrame, 32, 26, "", "ghost",
-    "Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\clean_list2_a",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\clean_list2_a",
     "AutoDisenchant_ClearIgnoredButton", HEADER_ICON_SIZE
   )
   clearPermanentButton:SetPoint("BOTTOMLEFT", DisenchanterPlusBaseFrame, 120, 20)
@@ -509,12 +509,12 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
   clearPermanentButton:HookScript("OnEnter", function(current)
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Open ignored items list."), 1, 0.82, 0, 1, true)
-    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\clean_list2")
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\clean_list2")
   end)
   clearPermanentButton:HookScript("OnLeave", function(current)
     GameTooltip:Hide()
     local icon = current._ignoreActive and "clean_list2" or "clean_list2_a"
-    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\" .. icon)
+    current:SetIcon("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\" .. icon)
   end)
   clearPermanentButton:SetScript("OnClick", function()
     DP_DisenchantWindow:OpenIgnoreWindow()

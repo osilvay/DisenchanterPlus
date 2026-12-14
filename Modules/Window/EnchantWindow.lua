@@ -331,7 +331,7 @@ function DP_EnchantWindow:CreateEnchantWindow()
   local yesText = yesButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   local yesIcon = yesButton:CreateTexture(nil, "OVERLAY")
   yesIcon:SetSize(ACTION_ICON_SIZE, ACTION_ICON_SIZE)
-  yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a")
+  yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a")
   yesIcon:SetVertexColor(0.35, 0.90, 0.35, 1)
   yesText:SetText(DisenchanterPlus:DP_i18n("Enchant"))
   local function layoutYesButton()
@@ -373,12 +373,12 @@ function DP_EnchantWindow:CreateEnchantWindow()
     end
     GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
     GameTooltip:SetText(DisenchanterPlus:DP_i18n("Proceed with the enchantment.") .. keybind, 1, 0.82, 0, 1, true)
-    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept")
+    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept")
     updateYesButtonVisual(true)
   end)
   yesButton:SetScript("OnLeave", function()
     GameTooltip:Hide()
-    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a")
+    yesIcon:SetTexture("Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a")
     updateYesButtonVisual(false)
   end)
   hooksecurefunc(yesButton, "Enable", function()
@@ -650,7 +650,7 @@ function DP_EnchantWindow:CloseWindow()
 
   if lastEnchantCurrent then
     lastEnchantCurrent.text:SetTextColor(1, 1, 1, 0.1)
-    lastEnchantCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
+      lastEnchantCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept:24:24|t")
     if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[lastEnchantCurrent.lineID] then
       EnchanterPlusBaseFrame.tabScrollContentFrame1.line[lastEnchantCurrent.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
     end
@@ -810,7 +810,7 @@ function DP_EnchantWindow:PopulateEnchantList()
     for i = 1, numLinesInEnchantContainer, 1 do
       enchantContainerLines[tostring(i)]:Hide()
       enchantContainerLines[tostring(i)].acceptEnchantButton.text:SetTextColor(1, 1, 1, 0.1)
-      enchantContainerLines[tostring(i)].acceptEnchantButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:24:24|t")
+      enchantContainerLines[tostring(i)].acceptEnchantButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a:24:24|t")
     end
   end
 
@@ -864,7 +864,7 @@ function DP_EnchantWindow:PopulateEnchantList()
           ShowEnchantTooltip(current)
           if enchantSelected ~= current.lineID then
             current.text:SetTextColor(1, 1, 1, 0.6)
-            current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
+            current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept:24:24|t")
             if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID] then
               EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(unpack(ROW_HOVER_BG))
             end
@@ -875,7 +875,7 @@ function DP_EnchantWindow:PopulateEnchantList()
           GameTooltip:Hide()
           if enchantSelected ~= current.lineID then
             current.text:SetTextColor(1, 1, 1, 0.1)
-            current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:24:24|t")
+            current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a:24:24|t")
             if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID] then
               EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
             end
@@ -888,7 +888,7 @@ function DP_EnchantWindow:PopulateEnchantList()
           if enchantSelected ~= current.lineID then
             if lastEnchantCurrent then
               lastEnchantCurrent.text:SetTextColor(1, 1, 1, 0.1)
-              lastEnchantCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
+                        lastEnchantCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept:24:24|t")
               if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[lastEnchantCurrent.lineID] then
                 EnchanterPlusBaseFrame.tabScrollContentFrame1.line[lastEnchantCurrent.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
               end
@@ -903,13 +903,13 @@ function DP_EnchantWindow:PopulateEnchantList()
             -- encantamiento/item anterior: hay que deshabilitarlo hasta elegir un item.
             DP_EnchantWindow:DisableEnchantButton()
             if current.numAvailable and current.numAvailable > 0 then
-              current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_c:24:24|t")
+              current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_c:24:24|t")
             else
-              current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\close_c:24:24|t")
+              current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\close_c:24:24|t")
             end
           else
             current.text:SetTextColor(1, 1, 1, 0.1)
-            current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
+            current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept:24:24|t")
             if EnchanterPlusBaseFrame.tabScrollContentFrame1.line and EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID] then
               EnchanterPlusBaseFrame.tabScrollContentFrame1.line[current.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
             end
@@ -930,7 +930,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         enchantLineFrame.acceptEnchantButton = acceptEnchantButton
 
         local acceptEnchantText = acceptEnchantButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        local acceptEnchantString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:24:24|t"
+        local acceptEnchantString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a:24:24|t"
         acceptEnchantText:SetPoint("CENTER", acceptEnchantButton, "CENTER")
         acceptEnchantText:SetTextColor(1, 1, 1, 0.1)
         acceptEnchantText:SetText(acceptEnchantString)
@@ -1010,7 +1010,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         enchantSelected = itemNum
         local icon = lastEnchantCurrent.numAvailable > 0 and "accept_c" or "close_c"
         lastEnchantCurrent.text:SetTextColor(1, 1, 1, 1)
-        lastEnchantCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\" .. icon .. ":24:24|t")
+        lastEnchantCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\" .. icon .. ":24:24|t")
         line:SetBackdropColor(unpack(ROW_SELECTED_BG))
       end
       itemNum = itemNum + 1
@@ -1177,7 +1177,7 @@ function DP_EnchantWindow:PopulateItemList()
         GameTooltip:SetText(DisenchanterPlus:DP_i18n("Select"), 1, 0.82, 0, 1, true)
         if itemSelected ~= current.lineID then
           current.text:SetTextColor(1, 1, 1, 0.6)
-          current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
+          current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept:24:24|t")
           EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(unpack(ROW_HOVER_BG))
         end
       end)
@@ -1185,7 +1185,7 @@ function DP_EnchantWindow:PopulateItemList()
         GameTooltip:Hide()
         if itemSelected ~= current.lineID then
           current.text:SetTextColor(1, 1, 1, 0.1)
-          current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:24:24|t")
+          current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a:24:24|t")
           EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
         end
       end)
@@ -1194,17 +1194,17 @@ function DP_EnchantWindow:PopulateItemList()
         if itemSelected ~= current.lineID then
           if lastItemCurrent then
             lastItemCurrent.text:SetTextColor(1, 1, 1, 0.1)
-            lastItemCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
+            lastItemCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept:24:24|t")
             EnchanterPlusBaseFrame.tabScrollContentFrame2.line[lastItemCurrent.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
           end
           current.text:SetTextColor(1, 1, 1, 1)
-          current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_c:24:24|t")
+          current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_c:24:24|t")
           EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(unpack(ROW_SELECTED_BG))
           itemSelected = current.lineID
           lastItemCurrent = current
         else
           current.text:SetTextColor(1, 1, 1, 0.1)
-          current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
+          current.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept:24:24|t")
           EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]:SetBackdropColor(unpack(ROW_IDLE_BG))
           itemSelected = nil
           lastItemCurrent = nil
@@ -1224,7 +1224,7 @@ function DP_EnchantWindow:PopulateItemList()
 
       -- button text ***************************************************************************************************************************************
       local acceptItemText = acceptItemButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-      local acceptItemString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:24:24|t"
+      local acceptItemString = "|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a:24:24|t"
       acceptItemText:SetPoint("CENTER", acceptItemButton, "CENTER")
       acceptItemText:SetText(acceptItemString)
       acceptItemText:SetTextColor(1, 1, 1, 0.1)
@@ -1260,7 +1260,7 @@ function DP_EnchantWindow:PopulateItemList()
         if itemSelected ~= current.lineID then
           local tabFrame = EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]
           tabFrame.acceptItemButton.text:SetTextColor(1, 1, 1, 0.6)
-          tabFrame.acceptItemButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept:24:24|t")
+          tabFrame.acceptItemButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept:24:24|t")
           tabFrame:SetBackdropColor(unpack(ROW_HOVER_BG))
         end
       end)
@@ -1268,7 +1268,7 @@ function DP_EnchantWindow:PopulateItemList()
         if itemSelected ~= current.lineID then
           local tabFrame = EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID]
           tabFrame.acceptItemButton.text:SetTextColor(1, 1, 1, 0.1)
-          tabFrame.acceptItemButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:24:24|t")
+          tabFrame.acceptItemButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a:24:24|t")
           tabFrame:SetBackdropColor(unpack(ROW_IDLE_BG))
         end
       end)
@@ -1287,7 +1287,7 @@ function DP_EnchantWindow:PopulateItemList()
 
       local acceptItemButton = itemLineFrame.acceptItemButton
       acceptItemButton.text:SetTextColor(1, 1, 1, 0.1)
-      acceptItemButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_a:24:24|t")
+      acceptItemButton.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_a:24:24|t")
       acceptItemButton.lineID = itemNum
       acceptItemButton.numAvailable = lineInfo.NumAvailable or 0
 
@@ -1311,7 +1311,7 @@ function DP_EnchantWindow:PopulateItemList()
       itemSelected = itemNum
       lastItemCurrent = line.acceptItemButton
       lastItemCurrent.text:SetTextColor(1, 1, 1, 1)
-      lastItemCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Icons\\accept_c:24:24|t")
+      lastItemCurrent.text:SetText("|TInterface\\AddOns\\DisenchanterPlus\\Images\\Interface\\accept_c:24:24|t")
       line:SetBackdropColor(unpack(ROW_SELECTED_BG))
     end
     itemNum = itemNum + 1

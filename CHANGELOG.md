@@ -1,3 +1,8 @@
+## **Version 3.1.1.0**
+
+- **Icons:** Refreshed the addon's icons. Accept is now green, Cancel is orange and Clean list is yellow. The Ignored items window uses the new delete icon
+- **Fixed:** Icons no longer go missing after the old icon folder was removed
+
 ## **Version 3.1.0.0**
 
 - **New look:** The Disenchant, Enchant, Ignored items and Welcome windows share a new dark and gold style, with restyled headers, buttons, lists and scrollbars

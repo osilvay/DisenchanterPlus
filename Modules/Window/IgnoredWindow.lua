@@ -20,7 +20,7 @@ local LibStub = LibStub
 local AceGUI = LibStub("AceGUI-3.0")
 
 local emptySlot = "Interface/AddOns/DisenchanterPlus/Images/Inventory/INVTYPE_SLOT"
-local DELETE_ICON = "Interface\\AddOns\\DisenchanterPlus\\Images\\Icons\\delete"
+local DELETE_ICON = "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\delete"
 local TAB_TEXT_ACTIVE = { 1.00, 0.85, 0.25 }
 local TAB_TEXT_INACTIVE = { 0.65, 0.72, 0.82 }
 local ROW_HEIGHT = 32
