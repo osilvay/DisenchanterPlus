@@ -1,3 +1,5 @@
+## **Version 3.0.4.3**
+
 ## **Version 3.0.4.2**
 
 - **Auto Disenchant:** The wand button no longer hides the Blizzard enchanting window on WoW Forever. Both windows stay open, and closing the addon's Enchant window still closes the Blizzard one when the addon opened it. This fixes the "Craft All" button stretching across the screen after using the wand button. (Thanks **Krudei**)

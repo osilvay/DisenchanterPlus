@@ -149,6 +149,8 @@ L["Keybindings"]                                                                
 L["Action |cffff3300%s|r is no longer assigned."]                                  = "La acción |cffff3300%s|r ya no está asignada."
 L["Keyboard configured correctly."]                                                = "Teclado configurado correctamente."
 L["Enable use keybinding."]                                                        = "Activar el uso de atajos de teclado."
+L["Character-specific keybindings"]                                                = "Atajos específicos del personaje"
+L["Save keybindings only for this character. Enabling it copies the current keybindings to this character."] = "Guardar los atajos solo para este personaje. Al activarlo, se copian los atajos actuales a este personaje."
 L["Accept disenchant"]                                                             = "Aceptar desencantado"
 L["Accept current item disenchant."]                                               = "Aceptar el desencantado del objeto actual"
 L["Cancel disenchant"]                                                             = "Cancelar desencantado"

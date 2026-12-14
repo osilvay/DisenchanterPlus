@@ -149,6 +149,8 @@ L["Keybindings"]                                                                
 L["Action |cffff3300%s|r is no longer assigned."]                                  = "Action |cffff3300%s|r is no longer assigned."
 L["Keyboard configured correctly."]                                                = "Keyboard configured correctly."
 L["Enable use keybinding."]                                                        = "Enable use keybinding."
+L["Character-specific keybindings"]                                                = "Character-specific keybindings"
+L["Save keybindings only for this character. Enabling it copies the current keybindings to this character."] = "Save keybindings only for this character. Enabling it copies the current keybindings to this character."
 L["Accept disenchant"]                                                             = "Accept disenchant"
 L["Accept current item disenchant."]                                               = "Accept current item disenchant."
 L["Cancel disenchant"]                                                             = "Cancel disenchant"

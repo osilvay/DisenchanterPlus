@@ -224,3 +224,31 @@ function DisenchanterPlus:RunKeybindConfirmEnchant()
   --DisenchanterPlus:Debug("Run confirm enchant")
   DP_EnchantWindow:RunKeybindConfirmEnchant()
 end
+
+---Save the addon keybindings to the character-specific set (2) when enabled, otherwise to the active set
+function DisenchanterPlus:SaveKeybindings()
+  local set = DisenchanterPlus.db.char.general.keybindingCharacterSpecific and 2 or GetCurrentBindingSet()
+  SaveBindings(set)
+end
+
+---Bind a key to an addon action, releasing the previous key, and persist it
+---@param field string key in db.char.general
+---@param action string binding action name
+---@param newKey string
+---@param refresh fun() refreshes the click bindings of the affected window
+function DisenchanterPlus:SetAddonKeybinding(field, action, newKey, refresh)
+  local general = DisenchanterPlus.db.char.general
+  local oldKey = general[field]
+  -- Release the previous key so it no longer triggers this action (or its click)
+  if oldKey and oldKey ~= newKey then SetBinding(oldKey) end
+  general[field] = newKey
+  local oldAction = GetBindingAction(newKey)
+  if oldAction ~= "" and oldAction ~= action then
+    self:Print(string.format(self:DP_i18n("Action |cffff3300%s|r is no longer assigned."), GetBindingText(newKey, "BINDING_NAME_")))
+  else
+    self:Print(self:DP_i18n("Keyboard configured correctly."))
+  end
+  SetBinding(newKey, action)
+  refresh()
+  self:SaveKeybindings()
+end

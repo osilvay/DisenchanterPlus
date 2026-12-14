@@ -38,6 +38,23 @@ function DP_KeybindingGroup:Config(order)
           DisenchanterPlus.db.char.general.keybindingEnabled = value
         end,
       },
+      keybindingCharacterSpecific = {
+        type = "toggle",
+        order = 1.5,
+        name = DisenchanterPlus:DP_i18n("Character-specific keybindings"),
+        desc = DisenchanterPlus:DP_i18n("Save keybindings only for this character. Enabling it copies the current keybindings to this character."),
+        width = "full",
+        disabled = function() return not DisenchanterPlus.db.char.general.keybindingEnabled end,
+        get = function()
+          return DisenchanterPlus.db.char.general.keybindingCharacterSpecific
+        end,
+        set = function(info, value)
+          DisenchanterPlus.db.char.general.keybindingCharacterSpecific = value
+          -- Copy the current bindings into the character-specific set
+          if value then SaveBindings(2) end
+          DisenchanterPlus:SaveKeybindings()
+        end,
+      },
       acceptDisenchant = {
         type = "keybinding",
         order = 2,
@@ -49,16 +66,7 @@ function DP_KeybindingGroup:Config(order)
           return DisenchanterPlus.db.char.general.acceptDisenchant
         end,
         set = function(info, value)
-          DisenchanterPlus.db.char.general.acceptDisenchant = value
-          local oldAction = GetBindingAction(value)
-          if (oldAction ~= "" and oldAction ~= "DISENCHANTER_PLUS_ACCEPT_DISENCHANT") then
-            DisenchanterPlus:Print(string.format(DisenchanterPlus:DP_i18n("Action |cffff3300%s|r is no longer assigned."), GetBindingText(value, "BINDING_NAME_")))
-          else
-            DisenchanterPlus:Print(DisenchanterPlus:DP_i18n("Keyboard configured correctly."))
-          end
-          SetBinding(value, "DISENCHANTER_PLUS_ACCEPT_DISENCHANT")
-          SaveBindings(GetCurrentBindingSet())
-          DP_DisenchantWindow:UpdateKeybindings()
+          DisenchanterPlus:SetAddonKeybinding("acceptDisenchant", "DISENCHANTER_PLUS_ACCEPT_DISENCHANT", value, function() DP_DisenchantWindow:UpdateKeybindings() end)
         end,
       },
       cancelDisenchant = {
@@ -72,16 +80,7 @@ function DP_KeybindingGroup:Config(order)
           return DisenchanterPlus.db.char.general.cancelDisenchant
         end,
         set = function(info, value)
-          DisenchanterPlus.db.char.general.cancelDisenchant = value
-          local oldAction = GetBindingAction(value)
-          if (oldAction ~= "" and oldAction ~= "DISENCHANTER_PLUS_CANCEL_DISENCHANT") then
-            DisenchanterPlus:Print(string.format(DisenchanterPlus:DP_i18n("Action |cffff3300%s|r is no longer assigned."), GetBindingText(value, "BINDING_NAME_")))
-          else
-            DisenchanterPlus:Print(DisenchanterPlus:DP_i18n("Keyboard configured correctly."))
-          end
-          SetBinding(value, "DISENCHANTER_PLUS_CANCEL_DISENCHANT")
-          SaveBindings(GetCurrentBindingSet())
-          DP_DisenchantWindow:UpdateKeybindings()
+          DisenchanterPlus:SetAddonKeybinding("cancelDisenchant", "DISENCHANTER_PLUS_CANCEL_DISENCHANT", value, function() DP_DisenchantWindow:UpdateKeybindings() end)
         end,
       },
       ignoreDisenchant = {
@@ -95,16 +94,7 @@ function DP_KeybindingGroup:Config(order)
           return DisenchanterPlus.db.char.general.ignoreDisenchant
         end,
         set = function(info, value)
-          DisenchanterPlus.db.char.general.ignoreDisenchant = value
-          local oldAction = GetBindingAction(value)
-          if (oldAction ~= "" and oldAction ~= "DISENCHANTER_PLUS_IGNORE_DISENCHANT") then
-            DisenchanterPlus:Print(string.format(DisenchanterPlus:DP_i18n("Action |cffff3300%s|r is no longer assigned."), GetBindingText(value, "BINDING_NAME_")))
-          else
-            DisenchanterPlus:Print(DisenchanterPlus:DP_i18n("Keyboard configured correctly."))
-          end
-          SetBinding(value, "DISENCHANTER_PLUS_IGNORE_DISENCHANT")
-          SaveBindings(GetCurrentBindingSet())
-          DP_DisenchantWindow:UpdateKeybindings()
+          DisenchanterPlus:SetAddonKeybinding("ignoreDisenchant", "DISENCHANTER_PLUS_IGNORE_DISENCHANT", value, function() DP_DisenchantWindow:UpdateKeybindings() end)
         end,
       },
     }

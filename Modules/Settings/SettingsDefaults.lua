@@ -37,6 +37,7 @@ function DP_SettingsDefaults:Load()
         disenchanProcessEnabled = true,
         tooltipsEnabled = true,
         keybindingEnabled = false,
+        keybindingCharacterSpecific = false,
         acceptDisenchant = nil,
         pressKeyDown = "1_none",
         showTitle = true,
