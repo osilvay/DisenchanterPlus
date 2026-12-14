@@ -53,7 +53,7 @@ function DP_KeybindingsGroup:Config(order)
         end,
         set = function(info, value)
           DisenchanterPlus.db.char.general.keybindingCharacterSpecific = value
-          -- Copy the current bindings into the character-specific set
+          -- Copy current binds to the character set
           if value then SaveBindings(2) end
           DisenchanterPlus:SaveKeybindings()
         end,

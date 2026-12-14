@@ -26,7 +26,7 @@ DisenchanterPlus.DEBUG_SPAM = "|cffff8484[SPAM]|r"
 local AddonColor = "FFED6BFF"
 local AddonColorDark = "FF75277F"
 local AddonWindowBackgroundColor = "FF212121"
-local AddonVersion = "3.0.4.2"
+local AddonVersion = "3.0.4.3"
 
 BINDING_NAME_DISENCHANTER_PLUS_ACCEPT_DISENCHANT = L["Accept disenchant"]
 BINDING_NAME_DISENCHANTER_PLUS_CANCEL_DISENCHANT = L["Cancel disenchant"]
@@ -225,21 +225,21 @@ function DisenchanterPlus:RunKeybindConfirmEnchant()
   DP_EnchantWindow:RunKeybindConfirmEnchant()
 end
 
----Save the addon keybindings to the character-specific set (2) when enabled, otherwise to the active set
+---Saves bindings to the character set (2) if the option is on, otherwise to the current set
 function DisenchanterPlus:SaveKeybindings()
   local set = DisenchanterPlus.db.char.general.keybindingCharacterSpecific and 2 or GetCurrentBindingSet()
   SaveBindings(set)
 end
 
----Bind a key to an addon action, releasing the previous key, and persist it
+---Assigns a key to an addon action and saves it
 ---@param field string key in db.char.general
 ---@param action string binding action name
 ---@param newKey string
----@param refresh fun() refreshes the click bindings of the affected window
+---@param refresh fun() updates the window's click binding
 function DisenchanterPlus:SetAddonKeybinding(field, action, newKey, refresh)
   local general = DisenchanterPlus.db.char.general
   local oldKey = general[field]
-  -- Release the previous key so it no longer triggers this action (or its click)
+  -- Unbind the old key
   if oldKey and oldKey ~= newKey then SetBinding(oldKey) end
   general[field] = newKey
   local oldAction = GetBindingAction(newKey)
