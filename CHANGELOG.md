@@ -1,3 +1,10 @@
+## **Version 3.1.0.0**
+
+- **New look:** The Disenchant, Enchant, Ignored items and Welcome windows share a new dark and gold style, with restyled headers, buttons, lists and scrollbars
+- **Help button:** The new help button in the Disenchant and Enchant windows opens that window's welcome screen, even if you hid it. The welcome screen opens next to the window
+- **Enchant window:** "Refresh enchants" now sits between the difficulty filters and Settings, and the enchant rows no longer overlap when hovered
+- **Enchant colours:** Enchant difficulty colours now follow the game's recipe colours
+
 ## **Version 3.0.4.3**
 
 - **Keybindings:** Added a "Character-specific keybindings" option to save the addon's keybinds per character

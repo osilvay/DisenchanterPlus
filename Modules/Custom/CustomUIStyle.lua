@@ -92,32 +92,41 @@ local fontListeners = {}
 local opacityTargets = setmetatable({}, { __mode = "k" })
 local OPACITY_STYLES = { window = true, card = true, header = true }
 
-local function clampFontSize(value)
-  local size = tonumber(value) or DEFAULT_FONT_SIZE
-  return math.min(math.max(math.floor(size), MIN_FONT_SIZE), MAX_FONT_SIZE)
+-- Returns an integer inside [lo, hi]; non-numeric input uses the fallback.
+local function boundedInteger(value, lo, hi, fallback)
+  local n = tonumber(value) or fallback
+  if n < lo then
+    return lo
+  end
+  if n > hi then
+    return hi
+  end
+  return math.floor(n)
+end
+
+local function currentProfile()
+  local addon = _G.DisenchanterPlus
+  return addon and addon.db and addon.db.profile
 end
 
 function DP_CustomUIStyle:GetFontSize()
-  local addon = _G.DisenchanterPlus
-  local profile = addon and addon.db and addon.db.profile
-  local configured = profile and tonumber(profile.uiFontSize)
-  return clampFontSize(configured or DEFAULT_FONT_SIZE)
+  local profile = currentProfile()
+  return boundedInteger(profile and profile.uiFontSize, MIN_FONT_SIZE, MAX_FONT_SIZE, DEFAULT_FONT_SIZE)
 end
 
 function DP_CustomUIStyle:SetFontSize(size)
-  local clamped = clampFontSize(size)
-  local addon = _G.DisenchanterPlus
-  local profile = addon and addon.db and addon.db.profile
+  local value = boundedInteger(size, MIN_FONT_SIZE, MAX_FONT_SIZE, DEFAULT_FONT_SIZE)
+  local profile = currentProfile()
   if profile then
-    profile.uiFontSize = clamped
+    profile.uiFontSize = value
   end
   for _, listener in ipairs(fontListeners) do
-    pcall(listener, clamped)
+    pcall(listener, value)
   end
   for _, updater in pairs(fontTargets) do
-    pcall(updater, clamped)
+    pcall(updater, value)
   end
-  return clamped
+  return value
 end
 
 local function clampWindowOpacity(value)
@@ -159,22 +168,32 @@ function DP_CustomUIStyle:RegisterFontTarget(owner, updater)
 end
 
 function DP_CustomUIStyle:ApplyFont(fontString, delta, overrideFlags)
-  if not fontString or not fontString.GetFont or not fontString.SetFont then
+  if not (fontString and fontString.GetFont and fontString.SetFont) then
     return
   end
-  local fontPath, _, fontFlags = fontString:GetFont()
-  if not fontPath and GameFontNormal then
-    fontPath, _, fontFlags = GameFontNormal:GetFont()
+  local path, _, currentFlags = fontString:GetFont()
+  if not path and GameFontNormal then
+    path, _, currentFlags = GameFontNormal:GetFont()
   end
-  if not fontPath then
+  if not path then
     return
-  end
-  local flags = overrideFlags
-  if flags == nil then
-    flags = fontFlags or ""
   end
   local size = math.max(9, self:GetFontSize() + (delta or 0))
-  fontString:SetFont(fontPath, size, flags)
+  fontString:SetFont(path, size, overrideFlags or currentFlags or "")
+end
+
+local BACKDROP_LAYOUT = {
+  bgFile = WHITE_TEXTURE,
+  edgeFile = WHITE_TEXTURE,
+  tile = false,
+  edgeSize = 1,
+  insets = { left = 1, right = 1, top = 1, bottom = 1 },
+}
+
+local function paintBackdrop(frame, bg, border, alpha)
+  frame:SetBackdrop(BACKDROP_LAYOUT)
+  frame:SetBackdropColor(bg[1], bg[2], bg[3], alpha)
+  frame:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
 end
 
 function DP_CustomUIStyle:ApplyBox(frame, style)
@@ -187,27 +206,16 @@ function DP_CustomUIStyle:ApplyBox(frame, style)
   if not frame.SetBackdrop then
     return frame
   end
-  local styleName = type(style) == "string" and style or nil
-  if type(style) == "string" then
-    style = BOX_STYLES[style]
-  end
-  style = style or BOX_STYLES.window
-  local background = style.bg or COLORS.windowBackground
-  local border = style.border or style.br or COLORS.windowBorder
-  local alpha = background[4] or 1
-  if styleName and OPACITY_STYLES[styleName] then
+  local key = type(style) == "string" and style or nil
+  local spec = (key and BOX_STYLES[key]) or (type(style) == "table" and style) or BOX_STYLES.window
+  local bg = spec.bg or COLORS.windowBackground
+  local border = spec.border or spec.br or COLORS.windowBorder
+  local alpha = bg[4] or 1
+  if key and OPACITY_STYLES[key] then
     alpha = self:GetWindowOpacity()
-    opacityTargets[frame] = background
+    opacityTargets[frame] = bg
   end
-  frame:SetBackdrop({
-    bgFile = WHITE_TEXTURE,
-    edgeFile = WHITE_TEXTURE,
-    tile = false,
-    edgeSize = 1,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  frame:SetBackdropColor(background[1], background[2], background[3], alpha)
-  frame:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
+  paintBackdrop(frame, bg, border, alpha)
   return frame
 end
 
@@ -215,16 +223,12 @@ function DP_CustomUIStyle:FormatIconText(icon, text, size)
   if not icon then
     return text or ""
   end
-  local iconString = tostring(icon)
-  local iconSize = math.max(1, math.floor(tonumber(size) or 14))
-  local suffix = ""
-  if text ~= nil and text ~= "" then
-    suffix = " " .. tostring(text)
-  end
-  if type(icon) == "number" or iconString:find("^Interface\\Icons\\") then
-    return string.format("|T%s:%d:%d:0:0:64:64:5:59:5:59|t%s", iconString, iconSize, iconSize, suffix)
-  end
-  return string.format("|T%s:%d:%d:0:0|t%s", iconString, iconSize, iconSize, suffix)
+  local path = tostring(icon)
+  local px = math.max(1, math.floor(tonumber(size) or 14))
+  local label = (text ~= nil and text ~= "") and (" " .. tostring(text)) or ""
+  local isSpellIcon = type(icon) == "number" or path:find("^Interface\\Icons\\") ~= nil
+  local crop = isSpellIcon and ":64:64:5:59:5:59" or ""
+  return ("|T%s:%d:%d:0:0%s|t%s"):format(path, px, px, crop, label)
 end
 
 function DP_CustomUIStyle:LayoutIconLabel(frame, label, iconTexture, iconSize, hasText, offsetY)
@@ -300,60 +304,58 @@ function DP_CustomUIStyle:CreateButton(parent, width, height, text, variant, ico
     DP_CustomUIStyle:LayoutIconLabel(self, label, iconTexture, self._iconSize, self._rawText ~= "", dy)
   end
 
-  local function refreshLabel(self)
-    label:SetText(self._rawText)
-    if self._icon then
-      iconTexture:SetTexture(self._icon)
+  button._layoutLabel = layoutLabel
+
+  local function relayout()
+    DP_CustomUIStyle:ApplyFont(label, -1)
+    local fixedWidth = button._fixedWidth
+    if fixedWidth then
+      button:SetWidth(fixedWidth)
+      label:SetWidth(math.max(1, fixedWidth - 8))
+    else
+      label:SetWidth(0)
+      local span = label:GetStringWidth() or 0
+      if iconTexture:IsShown() and button._rawText ~= "" then
+        span = span + button._iconSize + 4
+      end
+      button:SetWidth(math.max(METRICS.minButtonWidth, math.ceil(span + METRICS.buttonPadding)))
+    end
+    button:SetHeight(button._fixedHeight or math.max(METRICS.buttonHeight, DP_CustomUIStyle:GetFontSize() + 13))
+    layoutLabel(button)
+  end
+
+  local function redraw()
+    label:SetText(button._rawText)
+    if button._icon then
+      iconTexture:SetTexture(button._icon)
       iconTexture:Show()
     else
       iconTexture:Hide()
     end
-    layoutLabel(self)
+    relayout()
   end
-  button._refreshLabel = refreshLabel
-  button._layoutLabel = layoutLabel
-  refreshLabel(button)
 
   button.Label = label
   button.text = label
   button.Text = label
 
   function button:UpdateSize()
-    DP_CustomUIStyle:ApplyFont(label, -1)
-    if self._fixedWidth then
-      self:SetWidth(self._fixedWidth)
-      label:SetWidth(math.max(1, self._fixedWidth - 8))
-    else
-      label:SetWidth(0)
-      local textWidth = label:GetStringWidth() or 0
-      if iconTexture:IsShown() and self._rawText ~= "" then
-        textWidth = textWidth + self._iconSize + 4
-      end
-      self:SetWidth(math.max(METRICS.minButtonWidth, math.ceil(textWidth + METRICS.buttonPadding)))
-    end
-    if self._fixedHeight then
-      self:SetHeight(self._fixedHeight)
-    else
-      self:SetHeight(math.max(METRICS.buttonHeight, DP_CustomUIStyle:GetFontSize() + 13))
-    end
-    layoutLabel(self)
+    relayout()
   end
 
   function button:SetFixedWidth(value)
     self._fixedWidth = value
-    self:UpdateSize()
+    relayout()
   end
 
   function button:SetText(value)
     self._rawText = value or ""
-    self._refreshLabel(self)
-    self:UpdateSize()
+    redraw()
   end
 
   function button:SetIcon(value)
     self._icon = value
-    self._refreshLabel(self)
-    self:UpdateSize()
+    redraw()
   end
 
   function button:SetIconColor(r, g, b)
@@ -364,7 +366,7 @@ function DP_CustomUIStyle:CreateButton(parent, width, height, text, variant, ico
     return label
   end
 
-  button:UpdateSize()
+  redraw()
 
   button:SetScript("OnEnter", function(self)
     refreshButton(self, true)
@@ -398,31 +400,120 @@ function DP_CustomUIStyle:CreateButton(parent, width, height, text, variant, ico
   return button
 end
 
+local HOVER_CLOSE = {
+  bg = { 0.68, 0.18, 0.22, 1 },
+  border = { 0.95, 0.35, 0.40, 1 },
+}
+local CLOSE_TINT = { 0.92, 0.75, 0.78, 1 }
+
+local function buildCloseButton(header, onClose, options)
+  local button = CreateFrame("Button", nil, header, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  button:SetSize(METRICS.closeButtonSize, METRICS.closeButtonSize)
+  button:SetPoint("RIGHT", header, "RIGHT", -8, 0)
+  DP_CustomUIStyle:ApplyBox(button, "close")
+
+  local glyphSize = options.closeIconSize or 14
+  local glyphIdle = options.closeIcon or "Interface\\Buttons\\UI-StopButton"
+  local tintIdle = options.closeIcon and { 1, 1, 1, 1 } or CLOSE_TINT
+  local glyph = button:CreateTexture(nil, "OVERLAY")
+  glyph:SetSize(glyphSize, glyphSize)
+  glyph:SetPoint("CENTER", button, "CENTER", 0, 0)
+
+  local function showIdle()
+    glyph:SetTexture(glyphIdle)
+    glyph:SetVertexColor(tintIdle[1], tintIdle[2], tintIdle[3], tintIdle[4])
+  end
+
+  local function setHover(hovered)
+    local bg = hovered and HOVER_CLOSE.bg or BOX_STYLES.close.bg
+    local border = hovered and HOVER_CLOSE.border or BOX_STYLES.close.border
+    button:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
+    button:SetBackdropBorderColor(border[1], border[2], border[3], border[4])
+    if hovered then
+      if options.closeIconHover then
+        glyph:SetTexture(options.closeIconHover)
+      end
+      glyph:SetVertexColor(1, 1, 1, 1)
+    else
+      showIdle()
+    end
+  end
+
+  showIdle()
+  button:SetScript("OnEnter", function()
+    setHover(true)
+  end)
+  button:SetScript("OnLeave", function()
+    setHover(false)
+  end)
+  button:SetScript("OnClick", function()
+    if options.closeSound then
+      pcall(options.closeSound)
+    end
+    if onClose then
+      onClose()
+    end
+  end)
+  return button
+end
+
+-- Builds the "A- size A+" group to the left of the close button; returns the leftmost control.
+local function buildFontControls(self, header, anchor)
+  local plus = self:CreateButton(header, 30, 24, "A+", "default")
+  plus:SetPoint("RIGHT", anchor, "LEFT", -6, 0)
+  plus:SetScript("OnClick", function()
+    self:SetFontSize(self:GetFontSize() + 1)
+  end)
+
+  local indicator = CreateFrame("Frame", nil, header, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  indicator:SetSize(38, 24)
+  indicator:SetPoint("RIGHT", plus, "LEFT", -3, 0)
+  self:ApplyBox(indicator, "flat")
+
+  local readout = indicator:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  readout:SetPoint("CENTER", indicator, "CENTER", 0, 0)
+  readout:SetTextColor(COLORS.goldSoft[1], COLORS.goldSoft[2], COLORS.goldSoft[3])
+  readout:SetText(self:GetFontSize() .. "pt")
+  self:ApplyFont(readout, -1)
+
+  local minus = self:CreateButton(header, 30, 24, "A-", "default")
+  minus:SetPoint("RIGHT", indicator, "LEFT", -3, 0)
+  minus:SetScript("OnClick", function()
+    self:SetFontSize(self:GetFontSize() - 1)
+  end)
+
+  header.FontPlusButton = plus
+  header.FontLabel = readout
+  header.FontIndicator = indicator
+  header.FontMinusButton = minus
+  return minus
+end
+
 function DP_CustomUIStyle:CreateHeader(parent, titleText, iconTexture, onClose, options)
   if not parent then
     return nil
   end
   options = options or {}
-  local headerHeight = options.height or (options.compact and 34 or METRICS.headerHeight)
+  local height = options.height or (options.compact and 34 or METRICS.headerHeight)
+
   local header = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
   header:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -1)
   header:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -1, -1)
-  header:SetHeight(headerHeight)
+  header:SetHeight(height)
   header:SetFrameLevel((parent:GetFrameLevel() or 1) + 1)
   self:ApplyBox(header, "header")
 
-  local accent = header:CreateTexture(nil, "OVERLAY")
-  accent:SetColorTexture(COLORS.goldLine[1], COLORS.goldLine[2], COLORS.goldLine[3], COLORS.goldLine[4])
-  accent:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
-  accent:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
-  accent:SetHeight(1)
-  header.Accent = accent
+  local rule = header:CreateTexture(nil, "OVERLAY")
+  rule:SetColorTexture(COLORS.goldLine[1], COLORS.goldLine[2], COLORS.goldLine[3], COLORS.goldLine[4])
+  rule:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
+  rule:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
+  rule:SetHeight(1)
+  header.Accent = rule
 
-  local iconSize = options.compact and 20 or METRICS.headerIconSize
-  local icon
   if iconTexture then
-    icon = header:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(iconSize, iconSize)
+    local iconDim = options.compact and 20 or METRICS.headerIconSize
+    local icon = header:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(iconDim, iconDim)
     icon:SetPoint("LEFT", header, "LEFT", 12, 0)
     icon:SetTexture(iconTexture)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -430,8 +521,8 @@ function DP_CustomUIStyle:CreateHeader(parent, titleText, iconTexture, onClose, 
   end
 
   local title = header:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  if icon then
-    title:SetPoint("LEFT", icon, "RIGHT", 10, 0)
+  if header.Icon then
+    title:SetPoint("LEFT", header.Icon, "RIGHT", 10, 0)
   else
     title:SetPoint("LEFT", header, "LEFT", 14, 0)
   end
@@ -442,80 +533,17 @@ function DP_CustomUIStyle:CreateHeader(parent, titleText, iconTexture, onClose, 
   self:ApplyFont(title, 1)
   header.Title = title
 
-  local closeButton = CreateFrame("Button", nil, header, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  closeButton:SetSize(METRICS.closeButtonSize, METRICS.closeButtonSize)
-  closeButton:SetPoint("RIGHT", header, "RIGHT", -8, 0)
-  self:ApplyBox(closeButton, "close")
+  local close = buildCloseButton(header, onClose, options)
+  header.CloseButton = close
 
-  local closeIconSize = options.closeIconSize or 14
-  local closeIconNormal = options.closeIcon or "Interface\\Buttons\\UI-StopButton"
-  local closeTint = options.closeIcon and { 1, 1, 1, 1 } or { 0.92, 0.75, 0.78, 1 }
-
-  local closeIcon = closeButton:CreateTexture(nil, "OVERLAY")
-  closeIcon:SetSize(closeIconSize, closeIconSize)
-  closeIcon:SetPoint("CENTER", closeButton, "CENTER", 0, 0)
-  closeIcon:SetTexture(closeIconNormal)
-  closeIcon:SetVertexColor(closeTint[1], closeTint[2], closeTint[3], closeTint[4])
-
-  closeButton:SetScript("OnEnter", function(self)
-    self:SetBackdropColor(0.68, 0.18, 0.22, 1)
-    self:SetBackdropBorderColor(0.95, 0.35, 0.40, 1)
-    if options.closeIconHover then
-      closeIcon:SetTexture(options.closeIconHover)
-    end
-    closeIcon:SetVertexColor(1, 1, 1, 1)
-  end)
-  closeButton:SetScript("OnLeave", function(self)
-    self:SetBackdropColor(0.18, 0.14, 0.16, 1)
-    self:SetBackdropBorderColor(0.38, 0.26, 0.30, 1)
-    closeIcon:SetTexture(closeIconNormal)
-    closeIcon:SetVertexColor(closeTint[1], closeTint[2], closeTint[3], closeTint[4])
-  end)
-  closeButton:SetScript("OnClick", function()
-    if options.closeSound then
-      pcall(options.closeSound)
-    end
-    if onClose then
-      onClose()
-    end
-  end)
-  header.CloseButton = closeButton
-
-  local rightAnchor = closeButton
+  local rightmost = close
   if options.showFontControls then
-    local plusButton = self:CreateButton(header, 30, 24, "A+", "default")
-    plusButton:SetPoint("RIGHT", closeButton, "LEFT", -6, 0)
-    plusButton:SetScript("OnClick", function()
-      self:SetFontSize(self:GetFontSize() + 1)
-    end)
-    header.FontPlusButton = plusButton
-
-    local indicator = CreateFrame("Frame", nil, header, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    indicator:SetSize(38, 24)
-    indicator:SetPoint("RIGHT", plusButton, "LEFT", -3, 0)
-    self:ApplyBox(indicator, "flat")
-
-    local fontLabel = indicator:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    fontLabel:SetPoint("CENTER", indicator, "CENTER", 0, 0)
-    fontLabel:SetTextColor(COLORS.goldSoft[1], COLORS.goldSoft[2], COLORS.goldSoft[3])
-    fontLabel:SetText(self:GetFontSize() .. "pt")
-    self:ApplyFont(fontLabel, -1)
-    header.FontLabel = fontLabel
-    header.FontIndicator = indicator
-
-    local minusButton = self:CreateButton(header, 30, 24, "A-", "default")
-    minusButton:SetPoint("RIGHT", indicator, "LEFT", -3, 0)
-    minusButton:SetScript("OnClick", function()
-      self:SetFontSize(self:GetFontSize() - 1)
-    end)
-    header.FontMinusButton = minusButton
-
-    rightAnchor = minusButton
+    rightmost = buildFontControls(self, header, close)
   end
 
   if options.badge then
     local badge = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    badge:SetPoint("RIGHT", rightAnchor, "LEFT", -10, 0)
+    badge:SetPoint("RIGHT", rightmost, "LEFT", -10, 0)
     badge:SetText(options.badge)
     badge:SetTextColor(COLORS.textMuted[1], COLORS.textMuted[2], COLORS.textMuted[3])
     self:ApplyFont(badge, 0)
@@ -554,6 +582,7 @@ function DP_CustomUIStyle:CreateHeader(parent, titleText, iconTexture, onClose, 
 
   return header
 end
+
 
 ---Replaces a UIPanelScrollFrameTemplate scrollbar with Blizzard's MinimalScrollBar, kept in sync with the scroll frame.
 ---Call bar.dpRefresh() after the scroll child changes height.
