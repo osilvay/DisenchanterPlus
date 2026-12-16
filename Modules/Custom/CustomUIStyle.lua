@@ -182,16 +182,17 @@ function DP_CustomUIStyle:ApplyFont(fontString, delta, overrideFlags)
   fontString:SetFont(path, size, overrideFlags or currentFlags or "")
 end
 
-local BACKDROP_LAYOUT = {
-  bgFile = WHITE_TEXTURE,
-  edgeFile = WHITE_TEXTURE,
-  tile = false,
-  edgeSize = 1,
-  insets = { left = 1, right = 1, top = 1, bottom = 1 },
-}
-
 local function paintBackdrop(frame, bg, border, alpha)
-  frame:SetBackdrop(BACKDROP_LAYOUT)
+  -- One physical pixel, whatever the UI scale is.
+  local scale = frame:GetEffectiveScale()
+  local edge = (scale and scale > 0) and (1 / scale) or 1
+  frame:SetBackdrop({
+    bgFile = WHITE_TEXTURE,
+    edgeFile = WHITE_TEXTURE,
+    tile = false,
+    edgeSize = edge,
+    insets = { left = edge, right = edge, top = edge, bottom = edge },
+  })
   frame:SetBackdropColor(bg[1], bg[2], bg[3], alpha)
   frame:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
 end
@@ -582,7 +583,6 @@ function DP_CustomUIStyle:CreateHeader(parent, titleText, iconTexture, onClose, 
 
   return header
 end
-
 
 ---Replaces a UIPanelScrollFrameTemplate scrollbar with Blizzard's MinimalScrollBar, kept in sync with the scroll frame.
 ---Call bar.dpRefresh() after the scroll child changes height.

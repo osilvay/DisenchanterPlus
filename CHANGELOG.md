@@ -1,3 +1,15 @@
+## **Version 3.1.3.0**
+
+- **Enchant window:** "Have Materials" is now remembered between sessions
+- **Enchant window:** The "Items in bags" / "Items on me" dropdown now remembers your last choice
+- **Keybindings:** "Confirm enchant" now also appears in the General tab, next to the Disenchant keybinds
+- **Disenchant window:** The "Cancel" button no longer overlaps "Proceed" in languages with longer text
+- **Interface:** Button and window borders are now a uniform thickness, so the bottom and right edges no longer look thicker
+
+## **Version 3.1.2.0**
+
+- **Rebranding:** New addon logo
+
 ## **Version 3.1.1.0**
 
 - **Icons:** Refreshed the addon's icons. Accept is now green, Cancel is orange and Clean list is yellow. The Ignored items window uses the new delete icon

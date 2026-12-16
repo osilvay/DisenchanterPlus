@@ -118,7 +118,7 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
   local header = DP_CustomUIStyle:CreateHeader(
     DisenchanterPlusBaseFrame,
     DisenchanterPlus:DP_i18n("Auto disenchant"),
-    "Interface\\Icons\\INV_Enchant_Disenchant",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Menus\\disenchanterplus_v2.tga",
     function()
       DP_DisenchantProcess:CloseDisenchantProcess()
     end,
@@ -409,6 +409,9 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
     yesBackdrop:SetWidth(width)
     yesButton:SetWidth(width)
     DP_CustomUIStyle:LayoutIconLabel(yesButton, yesText, yesIcon, ACTION_ICON_SIZE, true, 0)
+    -- Keep cancel just left of the proceed button, whatever its width is for the current language.
+    noButton:ClearAllPoints()
+    noButton:SetPoint("BOTTOMRIGHT", DisenchanterPlusBaseFrame, -(20 + width + 10), 20)
   end
   layoutYesButton()
   DP_CustomUIStyle:RegisterFontTarget(yesText, layoutYesButton)
@@ -838,8 +841,7 @@ function DP_DisenchantWindow:DrawQualityButton(name, icon, tooltipText, qualityI
     if enabled then
       iconPath = qualityPaths .. icon .. "_fill"
       qualityButton:SetBackdropColor(0.24, 0.20, 0.09, 1)
-      qualityButton:SetBackdropBorderColor(0.78, 0.63, 0.16, 1)
-      qualityButton.text:SetTextColor(1.00, 0.88, 0.35)
+      qualityButton:SetBackdropBorderColor(0.86, 0.82, 0.74, 0.6)
     else
       qualityButton:SetBackdropColor(0.08, 0.09, 0.11, 0.9)
       qualityButton:SetBackdropBorderColor(0.28, 0.30, 0.34, 1)
@@ -848,7 +850,7 @@ function DP_DisenchantWindow:DrawQualityButton(name, icon, tooltipText, qualityI
     if hovered then
       if enabled then
         qualityButton:SetBackdropColor(0.33, 0.27, 0.12, 1)
-        qualityButton:SetBackdropBorderColor(0.98, 0.82, 0.28, 1)
+        qualityButton:SetBackdropBorderColor(0.96, 0.93, 0.87, 0.6)
       else
         qualityButton:SetBackdropBorderColor(0.55, 0.58, 0.62, 1)
       end

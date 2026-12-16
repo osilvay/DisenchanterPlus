@@ -7,6 +7,9 @@ local DP_CustomConfig = DP_ModuleLoader:ImportModule("DP_CustomConfig")
 ---@type DP_DisenchantWindow
 local DP_DisenchantWindow = DP_ModuleLoader:ImportModule("DP_DisenchantWindow")
 
+---@type DP_EnchantWindow
+local DP_EnchantWindow = DP_ModuleLoader:ImportModule("DP_EnchantWindow")
+
 ---Header
 ---@param order? number
 ---@return table
@@ -95,6 +98,20 @@ function DP_KeybindingGroup:Config(order)
         end,
         set = function(info, value)
           DisenchanterPlus:SetAddonKeybinding("ignoreDisenchant", "DISENCHANTER_PLUS_IGNORE_DISENCHANT", value, function() DP_DisenchantWindow:UpdateKeybindings() end)
+        end,
+      },
+      confirmEnchant = {
+        type = "keybinding",
+        order = 5,
+        name = DisenchanterPlus:DP_i18n("Confirm enchant"),
+        desc = DisenchanterPlus:DP_i18n("Confirm enchant in selected item."),
+        width = "full",
+        disabled = function() return not DisenchanterPlus.db.char.general.keybindingEnabled end,
+        get = function(info)
+          return DisenchanterPlus.db.char.general.confirmEnchant
+        end,
+        set = function(info, value)
+          DisenchanterPlus:SetAddonKeybinding("confirmEnchant", "DISENCHANTER_PLUS_CONFIRM_ENCHANT", value, function() DP_EnchantWindow:UpdateKeybindings() end)
         end,
       },
     }

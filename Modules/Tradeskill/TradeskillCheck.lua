@@ -47,12 +47,12 @@ local function GetNativeRecipeFilter(key)
   if getter and setter then return getter, setter end
 end
 
+---The saved value is the source of truth: Blizzard's native filter resets between sessions
+---and is re-synced from here by ApplyPendingRecipeFilters.
 function DP_TradeSkillCheck:GetRecipeFilter(key)
   local settings = DisenchanterPlus.db.char.general
   local pending = settings.pendingEnchantRecipeFilters[key]
   if pending ~= nil then return pending end
-  local getter = GetNativeRecipeFilter(key)
-  if getter then return getter() == true end
   return settings[key] == true
 end
 
@@ -80,11 +80,11 @@ function DP_TradeSkillCheck:SetRecipeFilter(key, enabled)
   pending[key] = nil
 end
 
+---Push the saved (or pending) recipe filters to the native profession window
 function DP_TradeSkillCheck:ApplyPendingRecipeFilters()
-  local pending = DisenchanterPlus.db.char.general.pendingEnchantRecipeFilters
-  if not next(pending) or not self:IsOwnEnchantingOpen() or InCombatLockdown() then return end
-  for key, enabled in pairs(pending) do
-    self:SetRecipeFilter(key, enabled)
+  if not self:IsOwnEnchantingOpen() or InCombatLockdown() then return end
+  for key in pairs(recipeFilterAPI) do
+    self:SetRecipeFilter(key, self:GetRecipeFilter(key))
   end
 end
 

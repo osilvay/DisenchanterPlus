@@ -223,7 +223,7 @@ function DP_EnchantWindow:CreateEnchantWindow()
   local header = DP_CustomUIStyle:CreateHeader(
     EnchanterPlusBaseFrame,
     DisenchanterPlus:DP_i18n("Item enchanter"),
-    "Interface\\Icons\\Trade_Engraving",
+    "Interface\\AddOns\\DisenchanterPlus\\Images\\Menus\\enchanting_v2.tga",
     function()
       DP_EnchantWindow:CloseWindow()
     end,
@@ -524,6 +524,7 @@ function DP_EnchantWindow:CreateEnchantWindow()
     equipped = DisenchanterPlus:DP_i18n("Items on me"),
   }
   local sourceOrder = { "bags", "equipped" }
+  showEquippedItems = DisenchanterPlus.db.char.general.enchantShowEquippedItems == true
   local function selectedSource()
     return showEquippedItems and "equipped" or "bags"
   end
@@ -532,6 +533,7 @@ function DP_EnchantWindow:CreateEnchantWindow()
     local equipped = value == "equipped"
     if showEquippedItems == equipped then return end
     showEquippedItems = equipped
+    DisenchanterPlus.db.char.general.enchantShowEquippedItems = equipped
     RefreshItemSource()
     tabScrollFrame2:SetVerticalScroll(0)
   end
