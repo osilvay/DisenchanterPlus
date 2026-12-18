@@ -502,7 +502,7 @@ function DP_DisenchantWindow:CreateAutoDisenchantWindow()
 
   -- clear permanent button ******************************************************************************************
   local clearPermanentButton = DP_CustomUIStyle:CreateButton(
-    DisenchanterPlusBaseFrame, 32, 26, "", "ghost",
+    DisenchanterPlusBaseFrame, 32, 26, "", "default",
     "Interface\\AddOns\\DisenchanterPlus\\Images\\Interface\\clean_list2_a",
     "AutoDisenchant_ClearIgnoredButton", HEADER_ICON_SIZE
   )

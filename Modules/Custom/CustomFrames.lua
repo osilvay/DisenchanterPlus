@@ -63,9 +63,8 @@ function DP_CustomFrames:CreateTab(parentFrame, tabName, tabIndex, text, active,
   local tabStatusTexture = tab1Button:CreateTexture(nil, "OVERLAY")
   tabStatusTexture:SetTexture(texture)
   tabStatusTexture:SetDrawLayer("OVERLAY", 5)
-  tabStatusTexture:SetPoint("LEFT", tab1Button, 0, 0)
-  tabStatusTexture:SetWidth(width)
-  tabStatusTexture:SetHeight(height)
+  -- fill the button so the tab background follows it when the window is resized
+  tabStatusTexture:SetAllPoints(tab1Button)
   tab1Button.tabStatusTexture = tabStatusTexture
 
   tab1Button:SetScript("OnEnter", function(current)

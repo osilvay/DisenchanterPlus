@@ -75,7 +75,10 @@ local itemSelected               = nil
 local lastItemCurrent            = nil
 local enchanting                 = false
 local hiddenByCombat             = false
-local showEquippedItems          = false
+local itemSource                 = "bags" -- "bags", "equipped" or "both"
+
+local function ShowsEquipped() return itemSource ~= "bags" end
+local function ShowsBags() return itemSource ~= "equipped" end
 
 local function GetSelectedItem()
   local lines = EnchanterPlusBaseFrame.tabScrollContentFrame2.line
@@ -181,16 +184,121 @@ local function RefreshToggleVisual(button, enabled, hovered)
   end
 end
 
+local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = 624, 336
+local LIST_MARGIN = 10
+local LIST_TOP = -82
+local LIST_BOTTOM = 54
+local LIST_MIN_WIDTH = 200
+local LIST_GAP = 48
+-- the right list leaves room for its scroll bar (8px, placed 10px outside the list) plus the 10px frame padding
+local LIST_RIGHT_MARGIN = 28
+local SPLITTER_CENTER = 30
+local SPLITTER_WIDTH = 12
+local ROW_TEXT_INSET = 70
+
+---Splits the window width between both lists, leftWidth is the preferred width of the left one
+---@return number leftWidth
+---@return number rightWidth
+local function GetListsWidths(windowWidth, leftWidth)
+  local available = windowWidth - LIST_MARGIN - LIST_RIGHT_MARGIN - LIST_GAP
+  leftWidth = leftWidth or math.floor(available / 2)
+  leftWidth = math.max(LIST_MIN_WIDTH, math.min(leftWidth, available - LIST_MIN_WIDTH))
+  return leftWidth, available - leftWidth
+end
+
+---Sets the width of a list row and its text, leaving room for the select button
+local function ApplyRowWidth(row, listWidth)
+  row:SetWidth(listWidth)
+  row.textButton:SetWidth(listWidth - ROW_TEXT_INSET)
+  row.lineText:SetWidth(listWidth - ROW_TEXT_INSET)
+end
+
+---Re-anchors both lists, tabs and splitter to the current window size
+local function LayoutEnchantLists()
+  local frame = EnchanterPlusBaseFrame
+  if not frame or not frame.splitter then return end
+  local leftWidth, rightWidth = GetListsWidths(frame:GetWidth(), frame.listLeftWidth)
+  frame.listLeftWidth = leftWidth
+
+  local left, right = frame.tabScrollFrame1, frame.tabScrollFrame2
+  left:ClearAllPoints()
+  left:SetPoint("TOPLEFT", frame, "TOPLEFT", LIST_MARGIN, LIST_TOP)
+  left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", LIST_MARGIN, LIST_BOTTOM)
+  left:SetWidth(leftWidth)
+  right:ClearAllPoints()
+  right:SetPoint("TOPLEFT", left, "TOPRIGHT", LIST_GAP, 0)
+  right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -LIST_RIGHT_MARGIN, LIST_BOTTOM)
+
+  frame.splitter:ClearAllPoints()
+  frame.splitter:SetPoint("TOP", left, "TOPRIGHT", SPLITTER_CENTER, 0)
+  frame.splitter:SetPoint("BOTTOM", left, "BOTTOMRIGHT", SPLITTER_CENTER, 0)
+
+  -- tabs end just before the splitter and start just after it
+  local splitterLeft = LIST_MARGIN + leftWidth + SPLITTER_CENTER - SPLITTER_WIDTH / 2
+  frame.tab1Button:SetWidth(splitterLeft - 2 - 8)
+  frame.tab2Button:SetWidth(frame:GetWidth() - 8 - (splitterLeft + SPLITTER_WIDTH + 2))
+
+  -- center the "Have Materials" checkbox and label in its tab
+  local check, label = frame.haveMaterialsCheck, frame.haveMaterialsLabel
+  if check and label then
+    local groupWidth = 24 + 2 + label:GetStringWidth()
+    check:ClearAllPoints()
+    check:SetPoint("LEFT", frame.tab1Button, "CENTER", -groupWidth / 2, 3)
+  end
+
+  frame.tabScrollContentFrame1:SetWidth(leftWidth)
+  frame.tabScrollContentFrame2:SetWidth(rightWidth)
+  for _, row in pairs(enchantContainerLines) do ApplyRowWidth(row, leftWidth) end
+  for _, row in pairs(itemContainerLines) do ApplyRowWidth(row, rightWidth) end
+  RefreshTabScrollBars()
+end
+
+---Saves the window size and its center as an offset from the screen center
+local function SaveWindowGeometry()
+  local frame = EnchanterPlusBaseFrame
+  local xLeft, yTop = frame:GetLeft(), frame:GetTop()
+  local xSize, ySize = frame:GetSize()
+  local screenWidth = GetScreenWidth()
+  local screenHeight = GetScreenHeight()
+  local xPositionFromCenter = -((screenWidth / 2) - xLeft) + (xSize / 2)
+  local yPositionFromCenter = -((screenHeight / 2) - yTop) - (ySize / 2)
+  local general = DisenchanterPlus.db.char.general
+  general.enchantFrameOffset.xOffset = tonumber(string.format("%.1f", xPositionFromCenter))
+  general.enchantFrameOffset.yOffset = tonumber(string.format("%.1f", yPositionFromCenter))
+  general.enchantFrameSize.width = math.floor(xSize + 0.5)
+  general.enchantFrameSize.height = math.floor(ySize + 0.5)
+
+  -- Resizing anchors the frame to its top-left corner, so restore the center anchor used on load
+  frame:ClearAllPoints()
+  frame:SetPoint("CENTER", UIParent, "CENTER", general.enchantFrameOffset.xOffset, general.enchantFrameOffset.yOffset)
+end
+
+---Makes the window bottom-right corner follow the cursor while keeping its top-left corner fixed
+local function ResizeWindowToCursor()
+  local frame = EnchanterPlusBaseFrame
+  local scale = frame:GetEffectiveScale()
+  local cursorX, cursorY = GetCursorPosition()
+  cursorX, cursorY = cursorX / scale, cursorY / scale
+  local left, top = frame:GetLeft(), frame:GetTop()
+  local width = math.max(WINDOW_MIN_WIDTH, math.min(cursorX - left, UIParent:GetWidth()))
+  local height = math.max(WINDOW_MIN_HEIGHT, math.min(top - cursorY, UIParent:GetHeight()))
+  frame:ClearAllPoints()
+  frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+  frame:SetSize(width, height)
+end
+
 function DP_EnchantWindow:CreateEnchantWindow()
   local xOffset = DisenchanterPlus.db.char.general.enchantFrameOffset.xOffset
   local yOffset = DisenchanterPlus.db.char.general.enchantFrameOffset.yOffset
+  local frameSize = DisenchanterPlus.db.char.general.enchantFrameSize
 
   -- base frame ******************************************************************************************
   EnchanterPlusBaseFrame = CreateFrame("Frame", "EnchantWindow_BaseFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate")
   EnchanterPlusBaseFrame:SetPoint("CENTER", UIParent, "CENTER", xOffset, yOffset)
   EnchanterPlusBaseFrame:SetFrameStrata("HIGH")
   EnchanterPlusBaseFrame:SetFrameLevel(1)
-  EnchanterPlusBaseFrame:SetSize(624, 336)
+  EnchanterPlusBaseFrame:SetSize(math.max(WINDOW_MIN_WIDTH, frameSize.width), math.max(WINDOW_MIN_HEIGHT, frameSize.height))
+  EnchanterPlusBaseFrame.listLeftWidth = DisenchanterPlus.db.char.general.enchantListLeftWidth
   EnchanterPlusBaseFrame:SetMovable(true)
   EnchanterPlusBaseFrame:EnableMouse(true)
   EnchanterPlusBaseFrame:SetScript("OnMouseDown", DP_EnchantWindow.OnDragStart)
@@ -456,6 +564,7 @@ function DP_EnchantWindow:CreateEnchantWindow()
   EnchanterPlusBaseFrame.tabScrollContentFrame1 = tabScrollContentFrame1
   tabScrollFrame1:Show()
   EnchanterPlusBaseFrame.tabScrollBar1 = DP_CustomUIStyle:StyleScrollBar(tabScrollFrame1)
+  EnchanterPlusBaseFrame.tabScrollFrame1 = tabScrollFrame1
 
   local haveMaterialsCheck
   local function syncHaveMaterialsCheck()
@@ -482,10 +591,11 @@ function DP_EnchantWindow:CreateEnchantWindow()
 
   haveMaterialsCheck = CreateFrame("CheckButton", nil, tab1Button, "UICheckButtonTemplate")
   haveMaterialsCheck:SetSize(24, 24)
-  haveMaterialsCheck:SetPoint("LEFT", tab1Button, "LEFT", 80, 3)
   local haveMaterialsLabel = haveMaterialsCheck:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  haveMaterialsLabel:SetPoint("LEFT", tab1Button, "LEFT", 106, 3)
+  haveMaterialsLabel:SetPoint("LEFT", haveMaterialsCheck, "RIGHT", 2, 0)
   haveMaterialsLabel:SetText(DisenchanterPlus:DP_i18n("Have Materials"))
+  EnchanterPlusBaseFrame.haveMaterialsCheck = haveMaterialsCheck
+  EnchanterPlusBaseFrame.haveMaterialsLabel = haveMaterialsLabel
   haveMaterialsCheck:SetScript("OnClick", toggleHaveMaterials)
   syncHaveMaterialsCheck()
   if DisenchanterPlus.IsForever then
@@ -508,7 +618,7 @@ function DP_EnchantWindow:CreateEnchantWindow()
 
   -- tab1 scroll frame
   local tabScrollFrame2 = CreateFrame("ScrollFrame", "EnchantWindow_TabScrollFrame2", EnchanterPlusBaseFrame, "UIPanelScrollFrameTemplate")
-  tabScrollFrame2:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, "TOPRIGHT", -30, -82)
+  tabScrollFrame2:SetPoint("TOPRIGHT", EnchanterPlusBaseFrame, "TOPRIGHT", -LIST_RIGHT_MARGIN, -82)
   tabScrollFrame2:SetSize(275, 200)
 
   local tabScrollContentFrame2 = CreateFrame("Frame", "EnchantWindow_ItemList", EnchanterPlusBaseFrame)
@@ -518,22 +628,59 @@ function DP_EnchantWindow:CreateEnchantWindow()
   EnchanterPlusBaseFrame.tabScrollContentFrame2 = tabScrollContentFrame2
   tabScrollFrame2:Show()
   EnchanterPlusBaseFrame.tabScrollBar2 = DP_CustomUIStyle:StyleScrollBar(tabScrollFrame2)
+  EnchanterPlusBaseFrame.tabScrollFrame2 = tabScrollFrame2
+
+  -- splitter between both lists, drag it to give more room to one side ******************************
+  local splitter = CreateFrame("Frame", "EnchantWindow_Splitter", EnchanterPlusBaseFrame)
+  splitter:SetWidth(SPLITTER_WIDTH)
+  splitter:SetFrameLevel(EnchanterPlusBaseFrame:GetFrameLevel() + 5)
+  splitter:EnableMouse(true)
+  splitter:SetScript("OnMouseDown", DP_EnchantWindow.OnSplitterStart)
+  splitter:SetScript("OnMouseUp", DP_EnchantWindow.OnSplitterStop)
+  local splitterHighlight = splitter:CreateTexture(nil, "ARTWORK")
+  splitterHighlight:SetAllPoints()
+  splitterHighlight:SetColorTexture(1, 1, 1, 1)
+  -- faint by default so users can see it is draggable; brighter on hover
+  splitterHighlight:SetAlpha(0.12)
+  splitter:SetScript("OnEnter", function() splitterHighlight:SetAlpha(0.35) end)
+  splitter:SetScript("OnLeave", function() splitterHighlight:SetAlpha(0.12) end)
+  EnchanterPlusBaseFrame.splitter = splitter
+
+  -- resize grip in the bottom right corner ***********************************************************
+  local grip = CreateFrame("Button", "EnchantWindow_ResizeGrip", EnchanterPlusBaseFrame)
+  grip:SetSize(16, 16)
+  grip:SetPoint("BOTTOMRIGHT", EnchanterPlusBaseFrame, "BOTTOMRIGHT", -3, 3)
+  grip:SetFrameLevel(EnchanterPlusBaseFrame:GetFrameLevel() + 10)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  grip:SetScript("OnMouseDown", DP_EnchantWindow.OnResizeStart)
+  grip:SetScript("OnMouseUp", DP_EnchantWindow.OnResizeStop)
+
+  -- keep lists, tabs and rows in sync with the window size and splitter position
+  EnchanterPlusBaseFrame:SetScript("OnSizeChanged", LayoutEnchantLists)
+  LayoutEnchantLists()
 
   local sourceLabels = {
     bags = DisenchanterPlus:DP_i18n("Items in bags"),
     equipped = DisenchanterPlus:DP_i18n("Items on me"),
+    both = DisenchanterPlus:DP_i18n("Both"),
   }
-  local sourceOrder = { "bags", "equipped" }
-  showEquippedItems = DisenchanterPlus.db.char.general.enchantShowEquippedItems == true
+  local sourceOrder = { "bags", "equipped", "both" }
+  local savedSource = DisenchanterPlus.db.char.general.enchantItemSource
+  if savedSource == nil then
+    -- migrate the old boolean setting
+    savedSource = DisenchanterPlus.db.char.general.enchantShowEquippedItems == true and "equipped" or "bags"
+  end
+  itemSource = sourceLabels[savedSource] and savedSource or "bags"
   local function selectedSource()
-    return showEquippedItems and "equipped" or "bags"
+    return itemSource
   end
   local function selectSource(value)
     if InCombatLockdown() then return end
-    local equipped = value == "equipped"
-    if showEquippedItems == equipped then return end
-    showEquippedItems = equipped
-    DisenchanterPlus.db.char.general.enchantShowEquippedItems = equipped
+    if itemSource == value then return end
+    itemSource = value
+    DisenchanterPlus.db.char.general.enchantItemSource = value
     RefreshItemSource()
     tabScrollFrame2:SetVerticalScroll(0)
   end
@@ -576,8 +723,8 @@ function DP_EnchantWindow:CreateEnchantWindow()
   tab2Button:RegisterEvent("PLAYER_REGEN_ENABLED")
   tab2Button:SetScript("OnEvent", function(button, event)
     if not button:IsVisible() then return end
-    if (showEquippedItems and event == "PLAYER_EQUIPMENT_CHANGED")
-        or (not showEquippedItems and event == "BAG_UPDATE_DELAYED") then
+    if (ShowsEquipped() and event == "PLAYER_EQUIPMENT_CHANGED")
+        or (ShowsBags() and event == "BAG_UPDATE_DELAYED") then
       itemsChanged = true
     end
     if not DisenchanterPlus.IsForever and event == "BAG_UPDATE_DELAYED" then
@@ -587,7 +734,7 @@ function DP_EnchantWindow:CreateEnchantWindow()
 
     local rebuildItems, rebuildRecipes = itemsChanged, recipesChanged
     itemsChanged, recipesChanged = false, false
-    if rebuildItems and showEquippedItems then
+    if rebuildItems and ShowsEquipped() then
       RefreshItemSource()
     else
       if rebuildRecipes then DP_EnchantWindow:PopulateEnchantList() end
@@ -705,16 +852,38 @@ end
 ---Drag stop
 function DP_EnchantWindow.OnDragStop()
   if InCombatLockdown() or UnitAffectingCombat("player") then return end
-  local frameX = EnchanterPlusBaseFrame:GetCenter()
-  local xLeft, yTop, xRight, yBottom = EnchanterPlusBaseFrame:GetLeft(), EnchanterPlusBaseFrame:GetTop(), EnchanterPlusBaseFrame:GetRight(), EnchanterPlusBaseFrame:GetBottom()
-  local xSize, ySize = EnchanterPlusBaseFrame:GetSize()
-  local screenWidth = GetScreenWidth()
-  local xcreenHeight = GetScreenHeight()
-  local xPositionFromCenter = -((screenWidth / 2) - xLeft) + (xSize / 2)
-  local yPositionFromCenter = -((xcreenHeight / 2) - yTop) - (ySize / 2)
-  DisenchanterPlus.db.char.general.enchantFrameOffset.xOffset = tonumber(string.format("%.1f", xPositionFromCenter))
-  DisenchanterPlus.db.char.general.enchantFrameOffset.yOffset = tonumber(string.format("%.1f", yPositionFromCenter))
   EnchanterPlusBaseFrame:StopMovingOrSizing()
+  SaveWindowGeometry()
+end
+
+---Resize grip press: follow the cursor until the mouse is released
+function DP_EnchantWindow.OnResizeStart()
+  if InCombatLockdown() or UnitAffectingCombat("player") then return end
+  EnchanterPlusBaseFrame:SetScript("OnUpdate", ResizeWindowToCursor)
+end
+
+---Resize grip release: stop following the cursor and persist the new size
+function DP_EnchantWindow.OnResizeStop()
+  EnchanterPlusBaseFrame:SetScript("OnUpdate", nil)
+  SaveWindowGeometry()
+end
+
+---Splitter press: the left list width follows the cursor until the mouse is released
+function DP_EnchantWindow.OnSplitterStart()
+  if InCombatLockdown() or UnitAffectingCombat("player") then return end
+  local frame = EnchanterPlusBaseFrame
+  frame.splitter:SetScript("OnUpdate", function()
+    local scale = frame:GetEffectiveScale()
+    local cursorX = GetCursorPosition() / scale
+    frame.listLeftWidth = cursorX - frame:GetLeft() - LIST_MARGIN - SPLITTER_CENTER
+    LayoutEnchantLists()
+  end)
+end
+
+---Splitter release: stop following the cursor and persist the list split
+function DP_EnchantWindow.OnSplitterStop()
+  EnchanterPlusBaseFrame.splitter:SetScript("OnUpdate", nil)
+  DisenchanterPlus.db.char.general.enchantListLeftWidth = EnchanterPlusBaseFrame.listLeftWidth
 end
 
 function DP_EnchantWindow:DisableButtons()
@@ -844,7 +1013,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         enchantLineFrame.index = lineInfo.Index
 
         enchantLineFrame:SetPoint("TOPLEFT", EnchanterPlusBaseFrame.tabScrollContentFrame1, "TOPLEFT", 0, -(offsetV * (itemNum - 1)))
-        enchantLineFrame:SetSize(310, 32)
+        enchantLineFrame:SetHeight(32)
         DP_CustomUIStyle:ApplyBox(enchantLineFrame, "flat")
         enchantLineFrame:SetBackdropColor(unpack(ROW_IDLE_BG))
         enchantLineFrame:EnableMouse(true)
@@ -860,7 +1029,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         acceptEnchantButton.reagents = lineInfo.Reagents
 
         acceptEnchantButton:SetSize(32, 32)
-        acceptEnchantButton:SetPoint("RIGHT", enchantLineFrame, -40, 0)
+        acceptEnchantButton:SetPoint("RIGHT", enchantLineFrame, -10, 0)
         local function onEnchantEnter()
           local current = acceptEnchantButton
           ShowEnchantTooltip(current)
@@ -886,7 +1055,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         acceptEnchantButton:SetScript("OnEnter", onEnchantEnter)
         acceptEnchantButton:SetScript("OnLeave", onEnchantLeave)
         acceptEnchantButton:SetScript("OnClick", function(current)
-          if showEquippedItems and InCombatLockdown() then return end
+          if ShowsEquipped() and InCombatLockdown() then return end
           if enchantSelected ~= current.lineID then
             if lastEnchantCurrent then
               lastEnchantCurrent.text:SetTextColor(1, 1, 1, 0.1)
@@ -941,7 +1110,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         -- clickeable text button (invisible overlay)
         local enchantTextButton = CreateFrame("Button", "EnchantWindow_TextButton" .. itemNum, enchantLineFrame)
         enchantTextButton.lineID = itemNum
-        enchantTextButton:SetSize(240, 32)
+        enchantTextButton:SetHeight(32)
         enchantTextButton:SetPoint("LEFT", enchantLineFrame, 10, 0)
         enchantTextButton:SetScript("OnEnter", onEnchantEnter)
         enchantTextButton:SetScript("OnLeave", onEnchantLeave)
@@ -951,6 +1120,7 @@ function DP_EnchantWindow:PopulateEnchantList()
           end
         end)
         enchantLineFrame.enchantTextButton = enchantTextButton
+        enchantLineFrame.textButton = enchantTextButton
 
         -- enchant text
         local enchantLineText = enchantLineFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -958,7 +1128,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         enchantLineText.lineID = itemNum
         enchantLineText.numAvailable = lineInfo.NumAvailable or 0
 
-        enchantLineText:SetSize(240, 32)
+        enchantLineText:SetHeight(32)
         enchantLineText:SetPoint("LEFT", enchantLineFrame, 10, 0)
 
         local fontPath, _, outline = GameFontNormal:GetFont()
@@ -971,6 +1141,7 @@ function DP_EnchantWindow:PopulateEnchantList()
         enchantLineText:SetJustifyH("LEFT")
         enchantLineText:SetMaxLines(1)
         enchantLineFrame.enchantLineText = enchantLineText
+        enchantLineFrame.lineText = enchantLineText
         EnchanterPlusBaseFrame.tabScrollContentFrame1.line[itemNum] = enchantLineFrame
         enchantContainerLines[tostring(itemNum)] = enchantLineFrame
       else
@@ -1024,7 +1195,7 @@ function DP_EnchantWindow:PopulateEnchantList()
   -- El scroll child debe crecer con las filas; si no, las listas largas no se pueden scrollear.
   local enchantListHeight = offsetV * math.max(numLinesInEnchantContainer - 1, 0) + 32 + 8
   EnchanterPlusBaseFrame.tabScrollContentFrame1:SetHeight(math.max(200, enchantListHeight))
-  RefreshTabScrollBars()
+  LayoutEnchantLists()
 
   if selectedRecipeID and not enchantSelected then
     DP_EnchantWindow:DisableEnchantButton()
@@ -1117,7 +1288,17 @@ function DP_EnchantWindow:PopulateItemList()
   lastItemCurrent = nil
   local itemNum = 1
   local offsetV = 34
-  local items = showEquippedItems and GetEquippedEnchantItems() or DP_BagsCheck:GetItemsInBags()
+  local items = {}
+  if ShowsEquipped() then
+    for _, item in ipairs(GetEquippedEnchantItems()) do
+      table.insert(items, item)
+    end
+  end
+  if ShowsBags() then
+    for _, item in ipairs(DP_BagsCheck:GetItemsInBags()) do
+      table.insert(items, item)
+    end
+  end
 
   -- Hiding a line under the mouse fires its OnLeave, which reads the line table, so reset it after hiding
   if numLinesInItemContainer > 0 then
@@ -1163,7 +1344,7 @@ function DP_EnchantWindow:PopulateItemList()
       itemLineFrame.equippedSlot = lineInfo.EquippedSlot
 
       itemLineFrame:SetPoint("TOPLEFT", EnchanterPlusBaseFrame.tabScrollContentFrame2, "TOPLEFT", 0, -(offsetV * (itemNum - 1)))
-      itemLineFrame:SetSize(310, 32)
+      itemLineFrame:SetHeight(32)
       DP_CustomUIStyle:ApplyBox(itemLineFrame, "flat")
       itemLineFrame:SetBackdropColor(unpack(ROW_IDLE_BG))
       itemLineFrame:EnableMouse(true)
@@ -1173,7 +1354,7 @@ function DP_EnchantWindow:PopulateItemList()
       acceptItemButton.lineID = itemNum
 
       acceptItemButton:SetSize(32, 32)
-      acceptItemButton:SetPoint("RIGHT", itemLineFrame, -40, 0)
+      acceptItemButton:SetPoint("RIGHT", itemLineFrame, -10, 0)
       acceptItemButton:SetScript("OnEnter", function(current)
         GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
         GameTooltip:SetText(DisenchanterPlus:DP_i18n("Select"), 1, 0.82, 0, 1, true)
@@ -1192,7 +1373,7 @@ function DP_EnchantWindow:PopulateItemList()
         end
       end)
       acceptItemButton:SetScript("OnClick", function(current)
-        if showEquippedItems and InCombatLockdown() then return end
+        if ShowsEquipped() and InCombatLockdown() then return end
         if itemSelected ~= current.lineID then
           if lastItemCurrent then
             lastItemCurrent.text:SetTextColor(1, 1, 1, 0.1)
@@ -1235,7 +1416,7 @@ function DP_EnchantWindow:PopulateItemList()
       -- clickeable item text button (invisible overlay)
       local itemTextButton = CreateFrame("Button", "EnchantWindow_ItemTextButton" .. itemNum, itemLineFrame)
       itemTextButton.lineID = itemNum
-      itemTextButton:SetSize(240, 32)
+      itemTextButton:SetHeight(32)
       itemTextButton:SetPoint("LEFT", itemLineFrame, 10, 0)
       itemTextButton:SetScript("OnClick", function(current)
         if EnchanterPlusBaseFrame.tabScrollContentFrame2.line and EnchanterPlusBaseFrame.tabScrollContentFrame2.line[current.lineID] then
@@ -1243,13 +1424,14 @@ function DP_EnchantWindow:PopulateItemList()
         end
       end)
       itemLineFrame.itemTextButton = itemTextButton
+      itemLineFrame.textButton = itemTextButton
 
       -- item text
       local itemLineText = itemLineFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
       ---@cast itemLineText EnchantLineText
       itemLineText.lineID = itemNum
 
-      itemLineText:SetSize(240, 32)
+      itemLineText:SetHeight(32)
       itemLineText:SetPoint("LEFT", itemLineFrame, 10, 0)
 
       local fontPath, _, outline = GameFontNormal:GetFont()
@@ -1275,6 +1457,7 @@ function DP_EnchantWindow:PopulateItemList()
         end
       end)
       itemLineFrame.itemLineText = itemLineText
+      itemLineFrame.lineText = itemLineText
       EnchanterPlusBaseFrame.tabScrollContentFrame2.line[itemNum] = itemLineFrame
       itemContainerLines[tostring(itemNum)] = itemLineFrame
     else
@@ -1325,7 +1508,7 @@ function DP_EnchantWindow:PopulateItemList()
   -- El scroll child debe crecer con las filas; si no, las listas largas no se pueden scrollear.
   local itemListHeight = offsetV * math.max(numLinesInItemContainer - 1, 0) + 32 + 8
   EnchanterPlusBaseFrame.tabScrollContentFrame2:SetHeight(math.max(200, itemListHeight))
-  RefreshTabScrollBars()
+  LayoutEnchantLists()
 
   if previousItem and not itemSelected then DP_EnchantWindow:PopulateEnchantList() end
   if lastEnchantCurrent and not itemSelected then
@@ -1337,7 +1520,7 @@ end
 ---@return string|nil
 ---@return string|nil
 function DP_EnchantWindow:CheckReadyToEnchant()
-  if showEquippedItems and InCombatLockdown() then return end
+  if ShowsEquipped() and InCombatLockdown() then return end
   if enchanting then return end
   if lastEnchantCurrent and lastEnchantCurrent.numAvailable <= 0 then
     DP_EnchantWindow:DisableEnchantButton()

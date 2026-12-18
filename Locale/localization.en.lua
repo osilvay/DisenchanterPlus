@@ -191,6 +191,7 @@ L["Item enchanter"]                                                             
 L["Have Materials"] = true
 L["Items in bags"]                                                                 = true
 L["Items on me"] = true
+L["Both"] = true
 L["Select"]                                                                        = true
 L["You can start to enchant."]                                                     = true
 L["This enchantment won't increase your skill."]                                   = true

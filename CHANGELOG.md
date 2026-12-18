@@ -1,3 +1,8 @@
+## **Version 3.1.4.0**
+
+- **Enchant window:** Added a visible separator to resize the width between lists. Added a grip to resize the window
+- **Enchant window:** The item list now has a 'Both' option to show items in bags and items on me
+
 ## **Version 3.1.3.0**
 
 - **Enchant window:** "Have Materials" is now remembered between sessions

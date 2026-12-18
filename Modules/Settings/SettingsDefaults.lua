@@ -66,6 +66,14 @@ function DP_SettingsDefaults:Load()
           xOffset = 0,
           yOffset = 200
         },
+        enchantFrameSize = {
+          width = 624,
+          height = 336
+        },
+        enchantFrameSize = {
+          width = 624,
+          height = 336
+        },
         permanentIgnoredItems = {
         },
         sessionIgnoredItems = {
@@ -75,7 +83,7 @@ function DP_SettingsDefaults:Load()
         enchantEnabled = true,
         filterWithoutMaterials = false,
         pendingEnchantRecipeFilters = {},
-        enchantShowEquippedItems = false,
+        enchantItemSource = "bags",
         enchantItemQuality = {
           ["2"] = true,
           ["3"] = true,

@@ -191,6 +191,7 @@ L["Item enchanter"]                                                             
 L["Have Materials"] = "Composants disponibles"
 L["Items in bags"]                                                                 = "Items in bags"
 L["Items on me"] = "Objets équipés"
+L["Both"] = "Les deux"
 L["Select"]                                                                        = "Select"
 L["You can start to enchant."]                                                     = "You can start to enchant."
 L["This enchantment won't increase your skill."]                                   = "This enchantment won't increase your skill."
